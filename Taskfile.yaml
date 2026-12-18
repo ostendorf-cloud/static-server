@@ -12,14 +12,147 @@ tasks:
   check:
     desc: Every check, in parallel
     deps:
+      - check:chart-docs
+      - check:chart-install
+      - check:chart-kubeconform
+      - check:chart-lint
+      - check:chart-unittest
+      - check:commits
+      - check:docs-i18n
+      - check:docs-lint
+      - check:docs-links
+      - check:docs-test
+      - check:docs-typecheck
       - check:fuzz
       - check:gitignore
       - check:go-lint
+      - check:go-mod
       - check:go-test
       - check:go-vuln
       - check:image
+      - check:landing-e2e
+      - check:landing-i18n
+      - check:landing-lint
+      - check:landing-test
+      - check:landing-typecheck
       - check:scripts-lint
       - check:scripts-test
+      - check:seo
+
+  check:chart-docs:
+    desc: Fails when the README of the chart is not the one helm-docs writes
+    vars:
+      TMP:
+        sh: mktemp -d
+    cmds:
+      - defer: rm -rf "{{.TMP}}"
+      - helm-docs --chart-search-root charts --log-level error --dry-run > "{{.TMP}}/README.md"
+      - git diff --no-index --exit-code -- charts/static-server/README.md "{{.TMP}}/README.md"
+
+  check:chart-install:
+    desc: Installs the chart into a throwaway kind cluster with the images built from this tree, in both layouts, runs helm test and requests the pages of both sites. Needs a container engine and starts its own cluster
+    cmds:
+      - python scripts/chart_install.py --engine {{.ENGINE}}
+
+  check:chart-kubeconform:
+    desc: The rendered chart is valid Kubernetes, with the minimal values, with a host for each site and with one host and paths
+    vars:
+      SCHEMAS: "https://raw.githubusercontent.com/datreeio/CRDs-catalog/3b743852b824013b4c6f16fbe7668882adb3e9af/{{`{{.Group}}`}}/{{`{{.ResourceKind}}`}}_{{`{{.ResourceAPIVersion}}`}}.json"
+    cmds:
+      - for: [minimal-values.yaml, hosts-values.yaml, one-host-values.yaml]
+        cmd: helm template site charts/static-server --values charts/static-server/ci/{{.ITEM}} | kubeconform -strict -summary -kubernetes-version 1.33.0 -schema-location default -schema-location "{{.SCHEMAS}}" -
+
+  check:chart-lint:
+    desc: Lint of the chart with every values file in ci/
+    cmds:
+      - ct lint --charts charts/static-server --check-version-increment=false --validate-maintainers=false --validate-chart-schema=false --validate-yaml=false
+
+  check:chart-unittest:
+    desc: Unit tests of the chart templates
+    deps: [install:helm-unittest]
+    env:
+      HELM_PLUGINS: "{{.ROOT_DIR}}/.task/helm-plugins"
+    cmds:
+      - helm unittest charts/static-server
+
+  check:commits:
+    desc: Commit messages of a range, by default origin/main to HEAD
+    vars:
+      BASE: '{{.BASE | default "origin/main"}}'
+      HEAD: '{{.HEAD | default "HEAD"}}'
+    cmds:
+      - python scripts/check_commits.py "{{.BASE}}" "{{.HEAD}}"
+
+  check:docs-i18n:
+    desc: Both languages of the documentation have the same pages, the front matter is complete and a translation keeps the structure
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @static-server/docs exec node scripts/check-i18n.ts
+
+  check:docs-lint:
+    desc: ESLint of the documentation app
+    deps: [prepare:docs]
+    cmds:
+      - pnpm --filter @static-server/docs exec eslint .
+
+  check:docs-links:
+    desc: No broken internal link or anchor, no page without a title or description. Builds the site first, because the report reads the pages of the build
+    deps: [build:docs]
+    cmds:
+      - pnpm --filter @static-server/docs exec node scripts/check-links.ts
+
+  check:docs-test:
+    desc: Tests of the checks of the documentation app
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @static-server/docs exec node --test tests/*.test.ts
+
+  check:docs-typecheck:
+    desc: Type check of the scripts and the tests of the documentation app
+    deps: [prepare:docs]
+    cmds:
+      - pnpm --filter @static-server/docs exec tsc -p .
+
+  check:go-mod:
+    desc: go.mod and go.sum are what go mod tidy writes
+    cmds:
+      - go mod tidy -diff
+
+  check:landing-e2e:
+    desc: Browser tests of the landing page against the real server, in both languages, with an accessibility scan
+    deps: [build:landing, build:server, install:web-browsers]
+    cmds:
+      - pnpm --filter @static-server/landing exec playwright test
+
+  check:landing-i18n:
+    desc: Both languages of the landing page have the same keys, no key is unused and no template holds fixed text
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @static-server/landing exec node scripts/check-i18n.ts
+
+  check:landing-lint:
+    desc: ESLint of the landing page
+    deps: [prepare:landing]
+    cmds:
+      - pnpm --filter @static-server/landing exec eslint .
+
+  check:landing-test:
+    desc: Vitest tests of the settings, the head and the content of the landing page
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @static-server/landing exec vitest run
+
+  check:landing-typecheck:
+    desc: Type check of the landing page
+    deps: [prepare:landing]
+    cmds:
+      - pnpm --filter @static-server/landing exec vue-tsc --noEmit
+
+  check:seo:
+    desc: Search engine data of both sites, built as the images build them and served by the real server, in two layouts (one origin with paths, and every site at its own origin). Every listed page answers 200 and has one h1, a unique title, a description, a canonical link, alternate links for every language and x-default, Open Graph data and no placeholder
+    deps: [build:docs, build:landing, build:server]
+    cmds:
+      - python scripts/seo_check.py
 
   check:fuzz:
     desc: Runs every fuzz test for a short fixed time. The tests also run as ordinary tests with their seeds in `go test`. A finding is a bug to fix, and its input becomes a seed
@@ -108,18 +241,128 @@ tasks:
       - release-me changelog
 
   release:verify:
-    desc: Check that RELEASE_TAG is a release tag on main. Runs only in the release workflow
+    desc: Check that RELEASE_TAG is a release tag on main and matches the version of the chart. Runs only in the release workflow
     cmds:
       - python scripts/release.py verify
 
   release:image:
-    desc: Build the release image for amd64 and arm64. With PUBLISH=true push it with SBOM and provenance and sign it. Needs RELEASE_TAG and REPO_OWNER
+    desc: Build one release image (static-server, docs or landing) for amd64 and arm64. With PUBLISH=true push it with SBOM and provenance and sign it. Needs RELEASE_TAG and REPO_OWNER
+    vars:
+      NAME: '{{.NAME | default "static-server"}}'
+      PUBLISH: '{{.PUBLISH | default "false"}}'
+    cmds:
+      - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}image {{.NAME}}
+
+  release:chart:
+    desc: Package the chart into dist/. With PUBLISH=true push it as OCI and sign it. Needs RELEASE_TAG and REPO_OWNER
     vars:
       PUBLISH: '{{.PUBLISH | default "false"}}'
     cmds:
-      - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}image
+      - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}chart
 
   release:publish:
-    desc: Make the draft GitHub release public once the image is in the registry. Runs only in the release workflow
+    desc: Make the draft GitHub release public once the images and the chart are in the registry. Runs only in the release workflow
     cmds:
       - python scripts/release.py publish
+
+  install:web:
+    desc: Install the packages of the web workspace from the lockfile
+    run: once
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  install:web-browsers:
+    desc: Install the browser of the end to end tests, with its system packages in CI
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @static-server/landing exec playwright install {{if .CI}}--with-deps {{end}}chromium
+
+  install:helm-unittest:
+    desc: Install the helm-unittest plugin at a pinned version into .task/helm-plugins, after a checksum check
+    run: once
+    env:
+      HELM_PLUGINS: "{{.ROOT_DIR}}/.task/helm-plugins"
+    cmds:
+      - python scripts/install_helm_plugin.py
+
+  prepare:docs:
+    desc: Generate the types and the ESLint config of the documentation site
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @static-server/docs exec nuxt prepare
+
+  prepare:landing:
+    desc: Generate the types and the ESLint config of the landing page
+    run: once
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @static-server/landing exec nuxt prepare
+
+  build:server:
+    desc: Build the binary into bin/ for the checks that run it
+    run: once
+    cmds:
+      - CGO_ENABLED=0 go build -trimpath -o bin/static-server ./cmd/static-server
+
+  build:docs:
+    desc: Build the documentation as static files in apps/docs/.output/public, with the placeholders of its image
+    run: once
+    deps: [install:web]
+    cmds:
+      - python scripts/site_build.py docs
+
+  build:landing:
+    desc: Build the landing page as static files in apps/landing/.output/public, with the placeholders of its image
+    run: once
+    deps: [install:web]
+    cmds:
+      - python scripts/site_build.py landing
+
+  dev:docs:
+    desc: Start the documentation site with reload on 127.0.0.1
+    deps: [install:web]
+    vars:
+      DOCS_PORT: '{{.DOCS_PORT | default "3100"}}'
+    cmds:
+      - pnpm --filter @static-server/docs exec nuxt dev --host 127.0.0.1 --port {{.DOCS_PORT}}
+
+  dev:landing:
+    desc: Start the landing page with reload on 127.0.0.1
+    deps: [install:web]
+    vars:
+      LANDING_PORT: '{{.LANDING_PORT | default "3200"}}'
+    cmds:
+      - pnpm --filter @static-server/landing exec nuxt dev --host 127.0.0.1 --port {{.LANDING_PORT}}
+
+  image:docs:
+    desc: Build the docs image on the base image
+    deps: [image]
+    cmds:
+      - "{{.ENGINE}} build --file build/docs/Containerfile --build-arg BASE=localhost/static-server:dev --build-arg VERSION={{.VERSION}} --build-arg REVISION={{.REVISION}} --tag localhost/static-server-docs:dev ."
+
+  image:landing:
+    desc: Build the landing image on the base image
+    deps: [image]
+    cmds:
+      - "{{.ENGINE}} build --file build/landing/Containerfile --build-arg BASE=localhost/static-server:dev --build-arg VERSION={{.VERSION}} --build-arg REVISION={{.REVISION}} --tag localhost/static-server-landing:dev ."
+
+  landing:og-images:
+    desc: Draw the pictures for link previews (1200 by 630 pixels, one for each language) into apps/landing/public/og
+    deps: [install:web]
+    cmds:
+      - pnpm --filter @static-server/landing exec node scripts/og-image.ts
+
+  landing:start-output:
+    desc: Write the true output of the example image for the hero of the landing page. Needs the example images (task image:examples)
+    cmds:
+      - python scripts/start_output.py
+
+  landing:screenshots:
+    desc: Take screenshots of the landing page for review, in both languages and themes at 1440 and 360 pixels, into OUT. Serves the build with the real server
+    deps: [build:landing, build:server, install:web-browsers]
+    vars:
+      OUT: '{{.OUT | default ".tmp/screenshots"}}'
+    cmds:
+      - python scripts/landing_screenshots.py "{{.OUT}}"

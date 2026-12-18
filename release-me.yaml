@@ -4,6 +4,13 @@ bump-minor-pre-major: true
 changelog-source: squash
 # The release commit carries the sign-off that the commit check requires.
 signoff: Simon Ostendorf <github@simon-ostendorf.de>
-# A release stays a draft until the workflow has pushed and signed the image.
+# A release stays a draft until the workflow has pushed and signed the images and the chart.
 github-release-draft-until-assets-attach: true
-# The version lives in the tag. The images take it from there, so no file holds it.
+# The only file that holds the version. The images take it from the tag, so the chart is the one
+# place that a release rewrites.
+files:
+  - path: charts/static-server/Chart.yaml
+    updater: helm
+  - path: charts/static-server/Chart.yaml
+    updater: yaml
+    key: appVersion

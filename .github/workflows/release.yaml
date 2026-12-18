@@ -1,7 +1,7 @@
 # release-me opens and updates the release pull request. The merge of that pull request is the
 # approval: this workflow then tags the commit and creates the release as a draft. It builds,
-# signs and publishes the image, with its SBOM and its provenance. Only when the image is there
-# does it make the release public. Nobody runs a release by hand.
+# signs and publishes the base image, the docs image and the landing image with their SBOM and
+# provenance, and the chart. Only when all of them are there does it make the release public. Nobody runs a release by hand.
 #
 # A manual run with a tag repeats the publish for that existing tag, for example after a failure.
 # It works only on the default branch, and the tag must be on the default branch and have a
@@ -11,8 +11,9 @@
 # Needs the variable GH_APP_RELEASE_CLIENT_ID and the secret GH_APP_RELEASE_PRIVATE_KEY of a GitHub App that is
 # installed on this repository with write access to contents, pull requests and issues.
 #
-# After the first release the package static-server must be made public in the settings of
-# GitHub, so that the image can be pulled without a pull secret.
+# After the first release the packages static-server, static-server-docs, static-server-landing and
+# charts/static-server must be made public in the settings of GitHub, so that the images and the
+# chart can be pulled without a pull secret.
 name: release
 
 on:
@@ -111,7 +112,8 @@ jobs:
           install_args: python task
       - run: task release:verify
 
-  image:
+  # The base image comes first: the docs and the landing image start from it, by its digest.
+  base:
     needs: [release, preflight]
     if: >-
       !cancelled() && github.event_name != 'pull_request' &&
@@ -141,15 +143,83 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # The token asks the GitHub API whether the package exists, for a registry answer of denied.
-      - run: task release:image PUBLISH=true
+      - run: task release:image NAME=static-server PUBLISH=true
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # The release becomes public only when the image is there.
-  publish:
-    needs: [release, image]
+  sites:
+    needs: [release, base]
     if: >-
-      !cancelled() && github.event_name != 'pull_request' && needs.image.result == 'success'
+      !cancelled() && github.event_name != 'pull_request' && needs.base.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [docs, landing]
+    env:
+      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+      REPO_OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: python task cosign gh
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: task release:image NAME=${{ matrix.image }} PUBLISH=true
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # The chart comes after the images it points at.
+  chart:
+    needs: [release, sites]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' && needs.sites.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+      REPO_OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: python task helm cosign gh
+      # Helm and cosign read the login this step writes.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: task release:chart PUBLISH=true
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # The release becomes public only when the images and the chart are there.
+  publish:
+    needs: [release, chart]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' && needs.chart.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

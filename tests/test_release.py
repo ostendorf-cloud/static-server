@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -75,12 +76,16 @@ class Tags(unittest.TestCase):
 
 class Build(unittest.TestCase):
     def test_the_image_has_one_tag_and_no_latest(self) -> None:
-        command = release.build_command("1.2.3", REVISION, "Owner", "now", "m.json", True)
+        command = release.build_command(
+            "static-server", "1.2.3", REVISION, "Owner", "now", "m.json", True
+        )
         tags = [command[i + 1] for i, part in enumerate(command) if part == "--tag"]
         self.assertEqual(tags, ["ghcr.io/owner/static-server:1.2.3"])
 
     def test_a_publish_build_pushes_with_sbom_and_provenance(self) -> None:
-        command = release.build_command("1.2.3", REVISION, "Owner", "now", "m.json", True)
+        command = release.build_command(
+            "static-server", "1.2.3", REVISION, "Owner", "now", "m.json", True
+        )
         self.assertIn("--push", command)
         self.assertIn("mode=max", command)
         self.assertTrue(
@@ -89,7 +94,9 @@ class Build(unittest.TestCase):
         self.assertIn("linux/amd64,linux/arm64", command)
 
     def test_a_build_without_publish_pushes_nothing(self) -> None:
-        command = release.build_command("1.2.3", REVISION, "Owner", "now", "", False)
+        command = release.build_command(
+            "static-server", "1.2.3", REVISION, "Owner", "now", "", False
+        )
         for part in ("--push", "--sbom", "--provenance"):
             self.assertNotIn(part, command)
 
@@ -97,7 +104,7 @@ class Build(unittest.TestCase):
 class Publish(unittest.TestCase):
     def test_without_publish_only_a_build_runs(self) -> None:
         run = Recorder()
-        release.release_image(run, "v1.2.3", "Owner", REPO, REVISION, False, NOW)
+        release.release_image(run, "static-server", "v1.2.3", "Owner", REPO, REVISION, False, NOW)
         self.assertEqual(len(run.commands), 1)
         self.assertEqual(run.commands[0][:3], ["docker", "buildx", "build"])
 
@@ -116,7 +123,7 @@ class Publish(unittest.TestCase):
             return ""
 
         recorder = Recorder()
-        release.release_image(run, "v1.2.3", "Owner", REPO, REVISION, True, NOW)
+        release.release_image(run, "static-server", "v1.2.3", "Owner", REPO, REVISION, True, NOW)
         self.assertEqual(len(recorder.started("docker buildx build")), 1)
         self.assertEqual(
             recorder.started("cosign sign")[0],
@@ -125,7 +132,7 @@ class Publish(unittest.TestCase):
 
     def test_a_published_version_is_never_built_again(self) -> None:
         run = Recorder(answers={"docker buildx imagetools inspect": DIGEST})
-        release.release_image(run, "v1.2.3", "Owner", REPO, REVISION, True, NOW)
+        release.release_image(run, "static-server", "v1.2.3", "Owner", REPO, REVISION, True, NOW)
         self.assertEqual(run.started("docker buildx build"), [])
         self.assertEqual(len(run.started("cosign verify")), 1)
         self.assertEqual(run.started("cosign sign"), [])
@@ -135,19 +142,19 @@ class Publish(unittest.TestCase):
             answers={"docker buildx imagetools inspect": DIGEST},
             fail={"cosign verify": "no signatures found"},
         )
-        release.release_image(run, "v1.2.3", "Owner", REPO, REVISION, True, NOW)
+        release.release_image(run, "static-server", "v1.2.3", "Owner", REPO, REVISION, True, NOW)
         self.assertEqual(len(run.started("cosign sign")), 1)
 
     def test_a_denied_answer_for_an_existing_package_is_an_error(self) -> None:
         run = Recorder(fail={"docker buildx imagetools inspect": "denied"})
         with self.assertRaises(subprocess.CalledProcessError):
-            release.published_digest(run, "Owner", "1.2.3")
+            release.published_digest(run, "Owner", "static-server", "1.2.3")
 
     def test_a_denied_answer_for_a_package_that_does_not_exist_is_absent(self) -> None:
         run = Recorder(
             fail={"docker buildx imagetools inspect": "denied", "gh api": "HTTP 404: Not Found"}
         )
-        self.assertIsNone(release.published_digest(run, "Owner", "1.2.3"))
+        self.assertIsNone(release.published_digest(run, "Owner", "static-server", "1.2.3"))
 
     def test_another_signature_error_stops_the_run(self) -> None:
         run = Recorder(fail={"cosign verify": "the transparency log is down"})
@@ -162,14 +169,115 @@ class Publish(unittest.TestCase):
             release.digest_from_metadata("{}")
 
 
-class Verify(unittest.TestCase):
-    def test_a_tag_on_main_passes(self) -> None:
-        release.verify_tag(Recorder(), "v1.2.3")
+CHART = 'version: 1.2.3\nappVersion: "1.2.3"\n'
 
-    def test_a_tag_off_main_fails(self) -> None:
-        run = Recorder(fail={"git merge-base": ""})
+
+class Verify(unittest.TestCase):
+    def test_a_tag_on_main_with_a_matching_chart_passes(self) -> None:
+        release.verify_tag(Recorder(answers={"git show": CHART}), "v1.2.3")
+
+    def test_a_chart_of_another_version_fails(self) -> None:
+        run = Recorder(answers={"git show": 'version: 1.2.2\nappVersion: "1.2.3"\n'})
         with self.assertRaises(ValueError):
             release.verify_tag(run, "v1.2.3")
+
+    def test_a_tag_off_main_fails(self) -> None:
+        run = Recorder(fail={"git merge-base": ""}, answers={"git show": CHART})
+        with self.assertRaises(ValueError):
+            release.verify_tag(run, "v1.2.3")
+
+
+class SiteImages(unittest.TestCase):
+    def test_a_site_image_is_built_on_the_base_by_digest(self) -> None:
+        base = f"ghcr.io/owner/static-server@{DIGEST}"
+        command = release.build_command("docs", "1.2.3", REVISION, "Owner", "now", "m", True, base)
+        self.assertIn(f"BASE={base}", command)
+        self.assertIn("build/docs/Containerfile", command)
+        self.assertIn("ghcr.io/owner/static-server-docs:1.2.3", command)
+
+    def test_the_base_image_has_no_base_argument(self) -> None:
+        command = release.build_command(
+            "static-server", "1.2.3", REVISION, "Owner", "now", "m", True
+        )
+        self.assertFalse(any(part.startswith("BASE=") for part in command))
+
+    def test_a_site_image_needs_the_published_base(self) -> None:
+        run = Recorder(fail={"docker buildx imagetools inspect": "manifest unknown"})
+        with self.assertRaises(ValueError) as caught:
+            release.release_image(run, "landing", "v1.2.3", "Owner", REPO, REVISION, True, NOW)
+        self.assertIn("base image", str(caught.exception))
+        self.assertEqual(run.started("docker buildx build"), [])
+
+    def test_a_site_image_is_built_with_the_digest_of_the_base(self) -> None:
+        metadata = json.dumps({"containerimage.digest": "sha256:" + "c" * 64})
+
+        def run(command: Sequence[str], env: Mapping[str, str] | None, stdin: str | None) -> str:
+            recorder.commands.append(list(command))
+            text = " ".join(command)
+            if text.startswith("docker buildx imagetools inspect ghcr.io/owner/static-server:"):
+                return DIGEST
+            if text.startswith("docker buildx imagetools inspect"):
+                raise subprocess.CalledProcessError(1, list(command), output="manifest unknown")
+            if text.startswith("cosign verify"):
+                raise subprocess.CalledProcessError(1, list(command), output="no signatures found")
+            if text.startswith("docker buildx build"):
+                Path(command[command.index("--metadata-file") + 1]).write_text(metadata)
+            return ""
+
+        recorder = Recorder()
+        release.release_image(run, "landing", "v1.2.3", "Owner", REPO, REVISION, True, NOW)
+        build = recorder.started("docker buildx build")[0]
+        self.assertIn(f"BASE=ghcr.io/owner/static-server@{DIGEST}", build)
+
+
+class Chart(unittest.TestCase):
+    def chart_file(self, text: str) -> Path:
+        directory = Path(tempfile.mkdtemp())
+        path = directory / "charts" / "static-server" / "Chart.yaml"
+        path.parent.mkdir(parents=True)
+        path.write_text(text)
+        return path
+
+    def test_the_versions_of_the_chart_must_match_the_tag(self) -> None:
+        release.check_chart_versions(CHART, "1.2.3")
+        with self.assertRaises(ValueError):
+            release.check_chart_versions(CHART, "1.2.4")
+
+    def test_without_publish_the_chart_is_only_packaged(self) -> None:
+        run = Recorder()
+        release.release_chart(
+            run, "v1.2.3", "Owner", REPO, False, chart_file=self.chart_file(CHART)
+        )
+        self.assertEqual(len(run.commands), 1)
+        self.assertEqual(run.commands[0][:2], ["helm", "package"])
+
+    def test_a_new_chart_is_pushed_and_signed(self) -> None:
+        run = Recorder(
+            fail={"helm pull": "not found", "cosign verify": "no signatures found"},
+            answers={"helm push": f"Digest: {DIGEST}"},
+        )
+        release.release_chart(run, "v1.2.3", "Owner", REPO, True, chart_file=self.chart_file(CHART))
+        self.assertEqual(len(run.started("helm push")), 1)
+        self.assertEqual(
+            run.started("cosign sign")[0],
+            ["cosign", "sign", "--yes", f"ghcr.io/owner/charts/static-server@{DIGEST}"],
+        )
+
+    def test_a_published_chart_is_never_pushed_again(self) -> None:
+        run = Recorder(answers={"helm pull": f"Digest: {DIGEST}"})
+        release.release_chart(run, "v1.2.3", "Owner", REPO, True, chart_file=self.chart_file(CHART))
+        self.assertEqual(run.started("helm push"), [])
+
+    def test_a_chart_that_does_not_match_the_tag_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            release.release_chart(
+                Recorder(),
+                "v1.2.3",
+                "Owner",
+                REPO,
+                False,
+                chart_file=self.chart_file('version: 0.0.0\nappVersion: "0.0.0"\n'),
+            )
 
 
 class PublishRelease(unittest.TestCase):

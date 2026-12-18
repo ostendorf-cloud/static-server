@@ -1,20 +1,23 @@
-"""The publish steps of a release: the image.
+"""The publish steps of a release: the images and the chart.
 
 The release workflow calls these steps through the tasks `release:verify`,
-`release:image` and `release:publish`. Without `--publish` a step builds what it can without pushing
-or signing anything. With `--publish` it refuses to run outside the workflow
+`release:image`, `release:chart` and `release:publish`. Without `--publish` a step builds what it
+can without pushing or signing anything. With `--publish` it refuses to run outside the workflow
 `release` of GitHub Actions.
 
 The tag comes from RELEASE_TAG, for example `v1.2.3`. The registry owner comes
 from REPO_OWNER and is written in lower case. The revision is the full commit
 hash of the checkout. The image gets one tag: the version. No tag moves.
 
-A step completes what is missing and never overwrites: an image that is already
+The base image is built first. The docs and the landing image start from it, by its digest.
+
+A step completes what is missing and never overwrites: an image or a chart that is already
 in the registry is only signed if it has no signature.
 
 Usage:
     python scripts/release.py verify
-    python scripts/release.py [--publish] image
+    python scripts/release.py [--publish] image static-server|docs|landing
+    python scripts/release.py [--publish] chart
     python scripts/release.py publish
 """
 
@@ -33,7 +36,15 @@ from pathlib import Path
 from urllib.parse import quote
 
 REGISTRY = "ghcr.io"
-IMAGE_NAME = "static-server"
+CHART_FILE = Path(__file__).resolve().parent.parent / "charts" / "static-server" / "Chart.yaml"
+# The images: the Containerfile and the name in the registry. The docs and the landing image
+# start from the base image.
+IMAGES = {
+    "static-server": ("build/static-server/Containerfile", "static-server"),
+    "docs": ("build/docs/Containerfile", "static-server-docs"),
+    "landing": ("build/landing/Containerfile", "static-server-landing"),
+}
+BASE_NAME = "static-server"
 IMAGE_PLATFORMS = ("linux/amd64", "linux/arm64")
 WORKFLOW = "release"
 # The scanner of the build writes one SBOM attestation per platform into the image index. The
@@ -87,18 +98,31 @@ def signer_identity(repository: str) -> str:
 
 
 def build_command(
-    version: str, revision: str, owner: str, created: str, metadata_file: str, publish: bool
+    name: str,
+    version: str,
+    revision: str,
+    owner: str,
+    created: str,
+    metadata_file: str,
+    publish: bool,
+    base: str = "",
 ) -> list[str]:
-    """The multi-platform build. With publish it pushes and adds the SBOM and the provenance."""
-    reference = registry_path(owner, IMAGE_NAME)
+    """The multi-platform build of one image. With publish it pushes and adds SBOM and provenance.
+
+    The docs and the landing image take the reference of the base image in `base`.
+    """
+    containerfile, image = IMAGES[name]
+    reference = registry_path(owner, image)
     command = [
         "docker", "buildx", "build",
         "--platform", ",".join(IMAGE_PLATFORMS),
-        "--file", "build/static-server/Containerfile",
+        "--file", containerfile,
         "--build-arg", f"VERSION={version}",
         "--build-arg", f"REVISION={revision}",
         "--label", f"org.opencontainers.image.created={created}",
     ]  # fmt: skip
+    if base:
+        command += ["--build-arg", f"BASE={base}"]
     if publish:
         command += ["--metadata-file", metadata_file, "--sbom", f"generator={SBOM_SCANNER}"]
         command += ["--provenance", "mode=max", "--push"]
@@ -130,6 +154,7 @@ def lookup(
     run: Runner,
     command: Sequence[str],
     package_exists_check: Callable[[], bool] | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> str:
     """Runs a lookup. Only "not found" raises Missing. Any other error stops the run.
 
@@ -139,7 +164,7 @@ def lookup(
     so trying the push first could replace a published version.
     """
     try:
-        return run(command, None, None)
+        return run(command, env, None)
     except subprocess.CalledProcessError as error:
         output = error.output or ""
         if NOT_FOUND.search(output):
@@ -149,15 +174,15 @@ def lookup(
         raise
 
 
-def published_digest(run: Runner, owner: str, version: str) -> str | None:
+def published_digest(run: Runner, owner: str, image: str, version: str) -> str | None:
     """The digest of an image version that is already in the registry, or None."""
-    reference = registry_path(owner, IMAGE_NAME)
+    reference = registry_path(owner, image)
     command = ["docker", "buildx", "imagetools", "inspect", f"{reference}:{version}"]
     try:
         output = lookup(
             run,
             [*command, "--format", "{{.Manifest.Digest}}"],
-            lambda: package_exists(run, owner, IMAGE_NAME),
+            lambda: package_exists(run, owner, image),
         )
     except Missing:
         return None
@@ -190,30 +215,107 @@ def sign_if_missing(run: Runner, reference: str, digest: str, repository: str) -
 
 
 def release_image(
-    run: Runner, tag: str, owner: str, repository: str, revision: str, publish: bool, now: datetime
+    run: Runner,
+    name: str,
+    tag: str,
+    owner: str,
+    repository: str,
+    revision: str,
+    publish: bool,
+    now: datetime,
 ) -> None:
     version = version_from_tag(tag)
-    reference = registry_path(owner, IMAGE_NAME)
+    image = IMAGES[name][1]
+    reference = registry_path(owner, image)
     created = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    base = ""
+    if name != BASE_NAME:
+        base_reference = registry_path(owner, BASE_NAME)
+        base_digest = published_digest(run, owner, BASE_NAME, version)
+        if base_digest is None and publish:
+            raise ValueError(
+                f"the base image {base_reference}:{version} is not in the registry yet"
+            )
+        base = f"{base_reference}@{base_digest}" if base_digest else f"{base_reference}:{version}"
     if not publish:
-        run(build_command(version, revision, owner, created, "", False), None, None)
+        run(build_command(name, version, revision, owner, created, "", False, base), None, None)
         return
-    digest = published_digest(run, owner, version)
+    digest = published_digest(run, owner, image, version)
     if digest is None:
         with tempfile.TemporaryDirectory() as tmp:
             metadata = Path(tmp) / "metadata.json"
-            run(build_command(version, revision, owner, created, str(metadata), True), None, None)
+            command = build_command(
+                name, version, revision, owner, created, str(metadata), True, base
+            )
+            run(command, None, None)
             digest = digest_from_metadata(metadata.read_text())
     sign_if_missing(run, reference, digest, repository)
 
 
+def chart_versions(text: str) -> tuple[str, str]:
+    """The `version` and the `appVersion` of a Chart.yaml."""
+    version = re.search(r"^version:\s*[\"']?([^\s\"']+)", text, re.M)
+    app_version = re.search(r"^appVersion:\s*[\"']?([^\s\"']+)", text, re.M)
+    if not version or not app_version:
+        raise ValueError("Chart.yaml has no version or no appVersion")
+    return version.group(1), app_version.group(1)
+
+
+def check_chart_versions(text: str, version: str) -> None:
+    """The tag and both versions of the chart must agree. Nothing is overwritten to make them."""
+    chart_version, app_version = chart_versions(text)
+    if chart_version != version or app_version != version:
+        raise ValueError(
+            f"the tag is {version}, Chart.yaml has version {chart_version} "
+            f"and appVersion {app_version}"
+        )
+
+
+def release_chart(
+    run: Runner,
+    tag: str,
+    owner: str,
+    repository: str,
+    publish: bool,
+    dist: Path | None = None,
+    chart_file: Path = CHART_FILE,
+) -> None:
+    """Packages the chart and with publish pushes it as OCI and signs its digest."""
+    version = version_from_tag(tag)
+    check_chart_versions(chart_file.read_text(), version)
+    dist = dist or chart_file.parent.parent.parent / "dist"
+    dist.mkdir(parents=True, exist_ok=True)
+    run(["helm", "package", str(chart_file.parent), "--destination", str(dist)], None, None)
+    if not publish:
+        return
+    reference = registry_path(owner, "charts", "static-server")
+    env = {"HELM_REGISTRY_CONFIG": str(Path.home() / ".docker" / "config.json")}
+    with tempfile.TemporaryDirectory() as tmp:
+        pull = ["helm", "pull", f"oci://{reference}", "--version", version, "--destination", tmp]
+        try:
+            output = lookup(
+                run, pull, lambda: package_exists(run, owner, "charts/static-server"), env
+            )
+        except Missing:
+            package = str(dist / f"static-server-{version}.tgz")
+            output = run(
+                ["helm", "push", package, f"oci://{registry_path(owner, 'charts')}"], env, None
+            )
+    found = DIGEST_PATTERN.findall(output)
+    if not found:
+        raise ValueError("the command printed no digest")
+    sign_if_missing(run, reference, found[-1], repository)
+
+
 def verify_tag(run: Runner, tag: str) -> None:
-    """Before anything is built: the tag is a release tag and is on main."""
-    version_from_tag(tag)
+    """Before anything is built: the tag is a release tag on main and matches the chart."""
+    version = version_from_tag(tag)
     try:
         run(["git", "merge-base", "--is-ancestor", f"refs/tags/{tag}", "origin/main"], None, None)
     except subprocess.CalledProcessError as error:
         raise ValueError(f"the tag {tag} is not an ancestor of main") from error
+    shown = run(["git", "show", f"refs/tags/{tag}:charts/static-server/Chart.yaml"], None, None)
+    check_chart_versions(shown, version)
 
 
 def publish_release(run: Runner, tag: str) -> None:
@@ -254,7 +356,9 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--publish", action="store_true", help="push and sign")
     sub = parser.add_subparsers(dest="step", required=True)
-    for step in ("image", "verify", "publish"):
+    image = sub.add_parser("image")
+    image.add_argument("name", choices=sorted(IMAGES))
+    for step in ("chart", "verify", "publish"):
         sub.add_parser(step)
     args = parser.parse_args(argv[1:])
 
@@ -267,12 +371,17 @@ def main(argv: list[str]) -> int:
         if args.step == "image":
             release_image(
                 run,
+                args.name,
                 tag,
                 env.get("REPO_OWNER", ""),
                 env.get("GITHUB_REPOSITORY", ""),
                 git_revision(run),
                 args.publish,
                 datetime.now(UTC),
+            )
+        elif args.step == "chart":
+            release_chart(
+                run, tag, env.get("REPO_OWNER", ""), env.get("GITHUB_REPOSITORY", ""), args.publish
             )
         elif args.step == "publish":
             publish_release(run, tag)
