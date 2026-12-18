@@ -32,7 +32,7 @@ Each check is its own task named `check:<name>`. CI runs one job per check, name
 - `check:landing-i18n`, `check:landing-lint`, `check:landing-test`, `check:landing-typecheck` and `check:landing-e2e` cover the landing page. The browser tests run against the real server, with an accessibility scan.
 - `check:seo` builds both sites as the images build them, serves them with the real server in two layouts (one origin with paths, and one origin each) and checks the search engine data of every page the sitemaps list.
 - `check:chart-lint`, `check:chart-unittest`, `check:chart-kubeconform`, `check:chart-docs` and `check:chart-install` cover the chart. The last one installs it into a kind cluster in both layouts and requests the pages.
-- `check:commits` checks the commit messages of the range from `origin/main`. A repository without a remote checks every commit.
+- `check:commit-subjects` and `check:commit-signoff` check the commit messages of the range from `origin/main`. `check:commit-signatures` asks GitHub whether every commit of the pull request is verified and has nothing to do outside a pull request.
 - `check:go-mod` fails when `go.mod` is not what `go mod tidy` writes.
 - `check:gitignore` fails when the `.gitignore` differs from the stacks in its managed region. `task gitignore:sync` renders the region again after a tool update. Add own lines below the region, with a comment that says why.
 
