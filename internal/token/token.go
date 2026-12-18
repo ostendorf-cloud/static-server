@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package token defines the placeholders that a build writes into a site and
+// that the server replaces when the container starts.
+//
+// A site is built once. In place of everything an operator chooses at start,
+// the build writes a token:
+//
+//   - Base stands for the base path of the site: "" at the root of a host,
+//     "/app" below a path. A build tool usually takes it as its base URL with a
+//     trailing slash.
+//   - A value token has the form of an address: https://__ss_<name>__.invalid.
+//     It stands for the value of the variable <name>. The origin of the site is
+//     the built-in variable "origin".
+//
+// A value token looks like an address so that build tools that check an address
+// accept it.
+package token
+
+import (
+	"bytes"
+	"regexp"
+	"strings"
+)
+
+const (
+	// Marker starts every placeholder. No build writes it by chance.
+	Marker = "__ss_"
+	// MarkerEncoded is the marker with its underscores as percent escapes.
+	MarkerEncoded = "%5F%5Fss"
+	// Base is the placeholder of the base path.
+	Base = "/__ss_base__"
+
+	valuePrefix = "https://__ss_"
+	valueSuffix = "__.invalid"
+)
+
+// Reserved names are built in and cannot be declared as variables.
+const (
+	NameOrigin = "origin"
+	NameBase   = "base"
+)
+
+// NamePattern is the form of the name of a variable.
+var NamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
+
+// Value returns the placeholder of the variable name.
+func Value(name string) string { return valuePrefix + name + valueSuffix }
+
+// ContainsMarker reports whether s holds the marker in any case.
+func ContainsMarker(s string) bool {
+	return strings.Contains(strings.ToLower(s), Marker)
+}
+
+// Leftover returns the first placeholder found in data, or "".
+func Leftover(data []byte) string {
+	for _, marker := range []string{Marker, MarkerEncoded, Base} {
+		if i := bytes.Index(data, []byte(marker)); i >= 0 {
+			end := min(i+len(marker)+24, len(data))
+			return string(data[i:end])
+		}
+	}
+	return ""
+}
+
+// Present reports whether data may hold a placeholder.
+func Present(data []byte) bool {
+	return bytes.Contains(data, []byte(Marker)) || bytes.Contains(data, []byte(Base)) ||
+		bytes.Contains(data, []byte(MarkerEncoded))
+}
