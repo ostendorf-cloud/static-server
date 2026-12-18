@@ -9,15 +9,15 @@ const input = { settings, locale: 'de-DE', title: 'Titel', description: 'Beschre
 describe('buildHead', () => {
   it('names the canonical address of the locale', () => {
     const { link } = buildHead(input)
-    expect(link).toContainEqual({ rel: 'canonical', href: 'https://static-server.dev/de-DE' })
+    expect(link).toContainEqual({ rel: 'canonical', href: 'https://example.com/de-DE' })
   })
 
   it('lists every language and a default as alternates', () => {
     const { link } = buildHead(input)
     expect(link.filter((item) => item.rel === 'alternate')).toEqual([
-      { rel: 'alternate', hreflang: 'en-US', href: 'https://static-server.dev/en-US' },
-      { rel: 'alternate', hreflang: 'de-DE', href: 'https://static-server.dev/de-DE' },
-      { rel: 'alternate', hreflang: 'x-default', href: 'https://static-server.dev/en-US' },
+      { rel: 'alternate', hreflang: 'en-US', href: 'https://example.com/en-US' },
+      { rel: 'alternate', hreflang: 'de-DE', href: 'https://example.com/de-DE' },
+      { rel: 'alternate', hreflang: 'x-default', href: 'https://example.com/en-US' },
     ])
   })
 
@@ -28,7 +28,7 @@ describe('buildHead', () => {
     expect(head.meta).toContainEqual({ name: 'description', content: 'Beschreibung' })
     expect(head.meta).toContainEqual({ property: 'og:locale', content: 'de_DE' })
     expect(head.meta).toContainEqual({ property: 'og:locale:alternate', content: 'en_US' })
-    expect(head.meta).toContainEqual({ property: 'og:url', content: 'https://static-server.dev/de-DE' })
+    expect(head.meta).toContainEqual({ property: 'og:url', content: 'https://example.com/de-DE' })
   })
 
   it('adds the picture of the preview only when there is one', () => {
@@ -37,15 +37,15 @@ describe('buildHead', () => {
     )
     const withImage = buildHead({
       ...input,
-      image: { url: 'https://static-server.dev/a.webp', width: 1280, height: 800, alt: 'Alt' },
+      image: { url: 'https://example.com/a.webp', width: 1280, height: 800, alt: 'Alt' },
     })
-    expect(withImage.meta).toContainEqual({ property: 'og:image', content: 'https://static-server.dev/a.webp' })
+    expect(withImage.meta).toContainEqual({ property: 'og:image', content: 'https://example.com/a.webp' })
     expect(withImage.meta).toContainEqual({ name: 'twitter:card', content: 'summary_large_image' })
   })
 })
 
 describe('structured data', () => {
-  const image = { url: 'https://static-server.dev/og/og-de-DE.png', width: 1200, height: 630, alt: 'Alt' }
+  const image = { url: 'https://example.com/og/og-de-DE.png', width: 1200, height: 630, alt: 'Alt' }
 
   it('is one data block with the site and the software, with absolute addresses', () => {
     const { script } = buildHead({ ...input, image })
@@ -56,14 +56,14 @@ describe('structured data', () => {
     const [site, software] = data['@graph']
     expect(site).toMatchObject({
       '@type': 'WebSite',
-      url: 'https://static-server.dev/de-DE',
+      url: 'https://example.com/de-DE',
       inLanguage: 'de-DE',
     })
     expect(software).toMatchObject({
       '@type': 'SoftwareApplication',
       name: 'static-server',
       description: 'Beschreibung',
-      url: 'https://static-server.dev/de-DE',
+      url: 'https://example.com/de-DE',
       image: image.url,
     })
   })
@@ -98,16 +98,16 @@ describe('structured data', () => {
 
 describe('robotsTxt and sitemapXml', () => {
   it('points robots.txt to the sitemap of the site', () => {
-    expect(robotsTxt(settings)).toContain('Sitemap: https://static-server.dev/sitemap.xml')
+    expect(robotsTxt(settings)).toContain('Sitemap: https://example.com/sitemap.xml')
   })
 
   it('disallows nothing, so the noindex of the app is seen, and names the documentation sitemap when set', () => {
     expect(robotsTxt(settings)).not.toContain('Disallow')
     expect(robotsTxt(settings)).not.toContain('docs')
-    const shared = readSettings({ DOCS_SITEMAP: 'https://static-server.dev/docs/sitemap_index.xml' })
+    const shared = readSettings({ DOCS_SITEMAP: 'https://example.com/docs/sitemap_index.xml' })
     const text = robotsTxt(shared)
     expect(text).not.toContain('Disallow')
-    expect(text).toContain('Sitemap: https://static-server.dev/docs/sitemap_index.xml\n')
+    expect(text).toContain('Sitemap: https://example.com/docs/sitemap_index.xml\n')
   })
 
   it('writes the base path into the links of the root page', () => {
@@ -119,8 +119,8 @@ describe('robotsTxt and sitemapXml', () => {
   it('lists each page once with the alternates', () => {
     const xml = sitemapXml(settings)
     expect(xml.split('<url>')).toHaveLength(3)
-    expect(xml).toContain('<loc>https://static-server.dev/de-DE</loc>')
-    expect(xml).toContain('hreflang="x-default" href="https://static-server.dev/en-US"')
+    expect(xml).toContain('<loc>https://example.com/de-DE</loc>')
+    expect(xml).toContain('hreflang="x-default" href="https://example.com/en-US"')
   })
 
   it('follows another address of the site', () => {

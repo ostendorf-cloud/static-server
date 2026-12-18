@@ -6,7 +6,7 @@ type: application
 version: 0.0.0
 appVersion: "0.0.0"
 kubeVersion: ">=1.30.0-0"
-home: https://static-server.dev
+home: https://github.com/ostendorf-cloud/static-server
 sources:
   - https://github.com/ostendorf-cloud/static-server
 keywords:

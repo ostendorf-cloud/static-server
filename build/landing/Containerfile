@@ -39,11 +39,10 @@ LABEL org.opencontainers.image.title="static-server landing page" \
 COPY --from=site /src/apps/landing/.output/public /public
 COPY build/landing/static-server.yaml /static-server.yaml
 
-# The defaults make a plain run show the public addresses. Set the variables to change them, or
-# set one to an empty value to remove its link from the page.
-ENV STATIC_SERVER_PUBLIC_URL=https://static-server.dev \
-    STATIC_SERVER_VAR_DOCS_URL=https://docs.static-server.dev \
-    STATIC_SERVER_VAR_REPOSITORY_URL=https://github.com/ostendorf-cloud/static-server
+# Set STATIC_SERVER_PUBLIC_URL and STATIC_SERVER_VAR_DOCS_URL when you start the container. A link
+# whose variable is empty is removed from the page. The source link has the public repository as
+# its default: set STATIC_SERVER_VAR_REPOSITORY_URL to an empty value to remove it.
+ENV STATIC_SERVER_VAR_REPOSITORY_URL=https://github.com/ostendorf-cloud/static-server
 
 # Fail the build when the manifest or a file is wrong.
 RUN ["/static-server", "check"]

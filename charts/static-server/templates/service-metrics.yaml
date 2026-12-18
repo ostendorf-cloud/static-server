@@ -10,7 +10,7 @@ metadata:
   name: {{ include "static-server.componentName" (dict "root" $ "component" (printf "%s-metrics" $component)) }}
   labels:
     {{- include "static-server.labels" $ctx | nindent 4 }}
-    static-server.dev/role: metrics
+    static-server-role: metrics
 spec:
   type: ClusterIP
   selector:

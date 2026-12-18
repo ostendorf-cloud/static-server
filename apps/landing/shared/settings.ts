@@ -26,8 +26,8 @@ export interface Settings {
 }
 
 const defaults: Settings = {
-  siteUrl: 'https://static-server.dev',
-  docsUrl: 'https://docs.static-server.dev',
+  siteUrl: 'https://example.com',
+  docsUrl: 'https://docs.example.com',
   repositoryUrl: 'https://github.com/ostendorf-cloud/static-server',
   imprintUrl: '',
   privacyUrl: '',

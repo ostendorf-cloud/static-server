@@ -4,8 +4,8 @@ import { docsLink, normaliseUrl, pageUrl, readSettings, variables } from '../sha
 describe('readSettings', () => {
   it('has the public addresses as defaults', () => {
     expect(readSettings({})).toEqual({
-      siteUrl: 'https://static-server.dev',
-      docsUrl: 'https://docs.static-server.dev',
+      siteUrl: 'https://example.com',
+      docsUrl: 'https://docs.example.com',
       repositoryUrl: 'https://github.com/ostendorf-cloud/static-server',
       imprintUrl: '',
       privacyUrl: '',
@@ -28,7 +28,7 @@ describe('readSettings', () => {
   })
 
   it('treats an empty variable as unset', () => {
-    expect(readSettings({ [variables.docsUrl]: '  ' }).docsUrl).toBe('https://docs.static-server.dev')
+    expect(readSettings({ [variables.docsUrl]: '  ' }).docsUrl).toBe('https://docs.example.com')
   })
 
   it('refuses a value that is no http address and names the variable', () => {
@@ -52,19 +52,19 @@ describe('docsLink', () => {
   const settings = readSettings({})
 
   it('points English to the root of the documentation', () => {
-    expect(docsLink(settings, 'en-US', '/getting-started')).toBe('https://docs.static-server.dev/getting-started')
-    expect(docsLink(settings, 'en-US')).toBe('https://docs.static-server.dev')
+    expect(docsLink(settings, 'en-US', '/getting-started')).toBe('https://docs.example.com/getting-started')
+    expect(docsLink(settings, 'en-US')).toBe('https://docs.example.com')
   })
 
   it('points German below /de-DE', () => {
     expect(docsLink(settings, 'de-DE', '/getting-started')).toBe(
-      'https://docs.static-server.dev/de-DE/getting-started',
+      'https://docs.example.com/de-DE/getting-started',
     )
   })
 })
 
 describe('pageUrl', () => {
   it('puts the locale into the address of the page', () => {
-    expect(pageUrl(readSettings({}), 'de-DE')).toBe('https://static-server.dev/de-DE')
+    expect(pageUrl(readSettings({}), 'de-DE')).toBe('https://example.com/de-DE')
   })
 })

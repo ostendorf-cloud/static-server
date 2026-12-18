@@ -23,7 +23,6 @@ ARG REVISION=unknown
 LABEL org.opencontainers.image.title="static-server" \
       org.opencontainers.image.description="A small, hardened server for static sites and single page apps" \
       org.opencontainers.image.source="https://github.com/ostendorf-cloud/static-server" \
-      org.opencontainers.image.url="https://static-server.dev" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}"

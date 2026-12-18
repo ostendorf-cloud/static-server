@@ -16,7 +16,7 @@ const { t } = useI18n()
           {{ t('hero.manifestTitle') }}
         </figcaption>
         <pre
-          class="overflow-x-auto p-4 font-mono text-xs leading-relaxed sm:p-6 sm:text-sm"
+          class="p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] sm:p-6 sm:text-sm"
           tabindex="0"
           :aria-label="t('hero.manifestTitle')"
         >{{ manifest }}</pre>
@@ -26,7 +26,7 @@ const { t } = useI18n()
           {{ t('hero.terminalTitle') }}
         </figcaption>
         <pre
-          class="overflow-x-auto p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] sm:p-6"
+          class="p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] sm:p-6"
           tabindex="0"
           :aria-label="t('hero.terminalTitle')"
         >{{ startOutput }}</pre>

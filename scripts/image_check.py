@@ -41,7 +41,10 @@ EXAMPLE_ENV: Mapping[str, Mapping[str, str]] = {
     },
     "spa": {"STATIC_SERVER_VAR_API_URL": "https://api.example.com"},
     "docs": {"STATIC_SERVER_PUBLIC_URL": "https://example.com/docs"},
-    "landing": {"STATIC_SERVER_PUBLIC_URL": "https://example.com"},
+    "landing": {
+        "STATIC_SERVER_PUBLIC_URL": "https://example.com",
+        "STATIC_SERVER_VAR_DOCS_URL": "https://docs.example.com",
+    },
 }
 REQUIRED_LABELS = (
     "org.opencontainers.image.title",
@@ -221,8 +224,8 @@ def check_published(engine: str, name: str, container: str) -> list[str]:
         public = EXAMPLE_ENV[name]["STATIC_SERVER_PUBLIC_URL"]
         if f'rel="canonical" href="{public}' not in body and "canonical" in body:
             findings.append(f"{name}: the canonical link does not carry {public}")
-    if name == "landing" and "https://docs.static-server.dev" not in body:
-        findings.append("landing: the default link to the documentation is not in the page")
+    if name == "landing" and EXAMPLE_ENV["landing"]["STATIC_SERVER_VAR_DOCS_URL"] not in body:
+        findings.append("landing: the link to the documentation is not in the page")
     if name == "spa":
         _, _, config = fetch(base + "/config.json")
         if json.loads(config) != {"api_url": "https://api.example.com"}:

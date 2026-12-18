@@ -61,3 +61,23 @@ test('an unknown address answers 404 with the page of the site', async ({ page }
   expect(response?.status()).toBe(404)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 })
+
+// No text may be cut off: a code block wraps its long lines, and the page never scrolls sideways.
+for (const width of [1440, 360]) {
+  for (const locale of ['en-US', 'de-DE']) {
+    test(`no code block hides text at ${width} pixels in ${locale}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(`/${locale}`)
+      const blocks = await page.locator('pre').evaluateAll((nodes) =>
+        nodes.map((node) => ({
+          text: (node.textContent ?? '').slice(0, 30),
+          hidden: node.scrollWidth - node.clientWidth,
+        })),
+      )
+      expect(blocks.length).toBeGreaterThanOrEqual(3)
+      expect(blocks.filter((block) => block.hidden > 1)).toEqual([])
+      const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      expect(sideways).toBeLessThanOrEqual(0)
+    })
+  }
+}

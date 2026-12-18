@@ -4,7 +4,7 @@
 export default defineAppConfig({
   duxt: {
     title: 'static-server',
-    organization: { name: 'static-server', url: 'https://static-server.dev' },
+    organization: { name: 'static-server' },
     logo: { alt: 'static-server' },
     locales: ['en-US', 'de-DE'],
     sourceOptions: { defaultLocale: 'en-US' },

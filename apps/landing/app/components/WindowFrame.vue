@@ -12,7 +12,7 @@ defineProps<{ title?: string }>()
         <span class="size-2.5 rounded-full bg-muted-foreground/30" />
         <span class="size-2.5 rounded-full bg-muted-foreground/30" />
       </span>
-      <span v-if="title" class="min-w-0 truncate font-mono text-xs text-muted-foreground">{{ title }}</span>
+      <span v-if="title" class="min-w-0 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{{ title }}</span>
     </div>
     <slot />
   </div>
