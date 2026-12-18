@@ -69,6 +69,9 @@ type Options struct {
 	// bytes per second, at least ResponseFloor. The time does not move when the client reads.
 	ResponseFloor time.Duration
 	MinRate       int
+	// Stopping is closed when the shutdown began. From then on the health endpoint answers 503,
+	// so a load balancer that still holds a connection takes the server out. Nil never stops.
+	Stopping <-chan struct{}
 }
 
 // OptionsOf takes the options of the handler from the settings.
@@ -87,16 +90,19 @@ func Handler(app *App, o Options, logger *slog.Logger, m *metrics.Metrics) http.
 		if r.URL.Path == HealthPath || (base != "" && r.URL.Path == base+HealthPath) {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
-			_, _ = w.Write([]byte(`{"status":"ok"}`))
+			select {
+			case <-o.Stopping:
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = w.Write([]byte(`{"status":"stopping"}`))
+			default:
+				_, _ = w.Write([]byte(`{"status":"ok"}`))
+			}
 			return
 		}
 		if base != "" {
 			switch {
 			case r.URL.Path == base:
-				target := base + "/"
-				if r.URL.RawQuery != "" {
-					target += "?" + r.URL.RawQuery
-				}
+				target := base + "/" + redirectQuery(r)
 				// The target starts with the configured path, so it stays on this host.
 				http.Redirect(w, r, target, http.StatusMovedPermanently) //nolint:gosec // Not an open redirect.
 				return

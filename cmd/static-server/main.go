@@ -29,6 +29,7 @@ func main() {
 	}()
 	code := cli.Run(ctx, os.Args[1:], cli.Process{
 		Environ: os.Environ(), Stdout: os.Stdout, Stderr: os.Stderr, Version: version, Revision: revision,
+		Terminal: cli.IsTerminal(os.Stdout),
 	})
 	stop()
 	os.Exit(code)
