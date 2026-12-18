@@ -47,6 +47,7 @@ OG_SIZE = (1200, 630)
 # The pages of the documentation that show placeholders, written with the escape of a marker.
 MARKER_PAGES = (
     "/concepts/placeholders",
+    "/guides/move-a-site-image",
     "/guides/serve-a-site-below-a-path",
     "/reference/manifest",
     "/reference/settings",
