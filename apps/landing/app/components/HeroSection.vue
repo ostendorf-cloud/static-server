@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { ArrowRight, Code } from '@lucide/vue'
+import { ArrowRight } from '@lucide/vue'
 
 const { t } = useI18n()
 const links = useSiteLinks()
@@ -21,7 +21,7 @@ const links = useSiteLinks()
           <a :href="links.compare">{{ t('hero.compare') }}</a>
         </UiButton>
         <UiButton v-if="links.repository" as-child size="lg" variant="ghost">
-          <a :href="links.repository"><Code aria-hidden="true" />{{ t('hero.source') }}</a>
+          <a :href="links.repository"><GithubMark />{{ t('hero.source') }}</a>
         </UiButton>
       </div>
       <div class="mt-10">

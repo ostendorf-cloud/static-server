@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { Code, FileText, Mail } from '@lucide/vue'
+import { FileText, Mail } from '@lucide/vue'
 
 // The license and how to report a vulnerability.
 const { t } = useI18n()
@@ -21,7 +21,7 @@ const links = useSiteLinks()
         />
         <div v-if="links.repository" :data-ss-any="links.repository" class="mt-8">
           <UiButton as-child variant="outline">
-            <a :href="links.repository"><Code aria-hidden="true" />{{ t('license.sourceLink') }}</a>
+            <a :href="links.repository"><GithubMark />{{ t('license.sourceLink') }}</a>
           </UiButton>
         </div>
       </div>
