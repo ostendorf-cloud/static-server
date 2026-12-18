@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { Code, FileText, Mail } from '@lucide/vue'
+import { FileText, Mail } from '@lucide/vue'
 
 // The license and how to report a vulnerability.
 const { t } = useI18n()
@@ -8,7 +8,7 @@ const links = useSiteLinks()
 </script>
 
 <template>
-  <section aria-labelledby="license" class="border-t px-4 py-20 sm:px-6 sm:py-28">
+  <section aria-labelledby="license" class="band px-4 py-20 sm:px-6 sm:py-28">
     <div class="mx-auto grid max-w-6xl gap-12 lg:grid-cols-2 lg:gap-16">
       <div>
         <SectionHeading
@@ -21,7 +21,7 @@ const links = useSiteLinks()
         />
         <div v-if="links.repository" :data-ss-any="links.repository" class="mt-8">
           <UiButton as-child variant="outline">
-            <a :href="links.repository"><Code aria-hidden="true" />{{ t('license.sourceLink') }}</a>
+            <a :href="links.repository"><GithubMark />{{ t('license.sourceLink') }}</a>
           </UiButton>
         </div>
       </div>

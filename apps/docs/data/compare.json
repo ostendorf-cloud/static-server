@@ -1,0 +1,210 @@
+{
+  "checked": "2026-12-18",
+  "groups": [
+    { "id": "site", "label": { "en": "Site content", "de": "Inhalt der Website" } },
+    { "id": "image", "label": { "en": "Image", "de": "Image" } },
+    { "id": "operations", "label": { "en": "Operations", "de": "Betrieb" } },
+    { "id": "server", "label": { "en": "General web server features", "de": "Funktionen eines allgemeinen Webservers" } }
+  ],
+  "tools": [
+    { "id": "static-server", "name": "static-server", "url": "https://github.com/ostendorf-cloud/static-server" },
+    { "id": "nginx", "name": "nginx", "url": "https://nginx.org/" },
+    { "id": "caddy", "name": "Caddy", "url": "https://caddyserver.com/" },
+    { "id": "sws", "name": "static-web-server", "url": "https://static-web-server.net/" },
+    { "id": "gostatic", "name": "goStatic", "url": "https://github.com/PierreZ/goStatic" }
+  ],
+  "rows": [
+    {
+      "id": "runtime_values",
+      "group": "site",
+      "label": { "en": "Run-time values in built files", "de": "Laufzeitwerte in gebauten Dateien" },
+      "cells": {
+        "static-server": { "en": "Yes. Written into the files at start", "de": "Ja. Beim Start in die Dateien geschrieben", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/03.concepts/1.placeholders.md" },
+        "nginx": { "en": "Partly. Only in config templates, with envsubst", "de": "Teilweise. Nur in Konfigurationsvorlagen, mit envsubst", "source": "https://hub.docker.com/_/nginx" },
+        "caddy": { "en": "Yes. Templates directive with the env function", "de": "Ja. Direktive templates mit der Funktion env", "source": "https://github.com/caddyserver/caddy/blob/master/modules/caddyhttp/templates/tplcontext.go" },
+        "sws": { "en": "Not documented", "de": "Nicht dokumentiert", "source": null },
+        "gostatic": { "en": "Not documented", "de": "Nicht dokumentiert", "source": null }
+      }
+    },
+    {
+      "id": "csp_hashes",
+      "group": "site",
+      "label": { "en": "Content security policy with hashes", "de": "Content Security Policy mit Hashes" },
+      "cells": {
+        "static-server": { "en": "Yes. One hash for each inline script and style", "de": "Ja. Ein Hash für jedes Inline-Skript und jeden Inline-Stil", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/03.concepts/2.security-model.md" },
+        "nginx": { "en": "Not documented", "de": "Nicht dokumentiert", "source": null },
+        "caddy": { "en": "Not documented", "de": "Nicht dokumentiert", "source": null },
+        "sws": { "en": "Not documented", "de": "Nicht dokumentiert", "source": null },
+        "gostatic": { "en": "Not documented", "de": "Nicht dokumentiert", "source": null }
+      }
+    },
+    {
+      "id": "build_check",
+      "group": "site",
+      "label": { "en": "Site check at build time", "de": "Prüfung der Website beim Build" },
+      "cells": {
+        "static-server": { "en": "Yes. static-server check", "de": "Ja. static-server check", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/04.reference/5.commands.md" },
+        "nginx": { "en": "Partly. Config only, nginx -t", "de": "Teilweise. Nur die Konfiguration, nginx -t", "source": "https://nginx.org/en/docs/switches.html" },
+        "caddy": { "en": "Partly. Config only, caddy validate", "de": "Teilweise. Nur die Konfiguration, caddy validate", "source": "https://caddyserver.com/docs/command-line" },
+        "sws": { "en": "No. No check command", "de": "Nein. Kein Prüfbefehl", "source": "https://static-web-server.net/v2/configuration/command-line-arguments.html" },
+        "gostatic": { "en": "Not documented", "de": "Nicht dokumentiert", "source": null }
+      }
+    },
+    {
+      "id": "spa_fallback",
+      "group": "site",
+      "label": { "en": "Single page app fallback", "de": "Fallback für Single-Page-Apps" },
+      "cells": {
+        "static-server": { "en": "Yes. Mode spa", "de": "Ja. Modus spa", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/02.guides/2.run-a-single-page-app.md" },
+        "nginx": { "en": "Yes. try_files", "de": "Ja. try_files", "source": "https://nginx.org/en/docs/http/ngx_http_core_module.html#try_files" },
+        "caddy": { "en": "Yes. try_files", "de": "Ja. try_files", "source": "https://caddyserver.com/docs/caddyfile/patterns" },
+        "sws": { "en": "Yes. --page-fallback", "de": "Ja. --page-fallback", "source": "https://static-web-server.net/v2/features/error-pages.html" },
+        "gostatic": { "en": "Yes. -fallback", "de": "Ja. -fallback", "source": "https://github.com/PierreZ/goStatic" }
+      }
+    },
+    {
+      "id": "compression",
+      "group": "site",
+      "label": { "en": "Compression", "de": "Kompression" },
+      "cells": {
+        "static-server": { "en": "Partly. Precompressed files, text compressed once at start, none on the fly", "de": "Teilweise. Vorkomprimierte Dateien, Text einmal beim Start komprimiert, nichts im laufenden Betrieb", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/01.getting-started/1.what-is-static-server.md" },
+        "nginx": { "en": "Yes. gzip on the fly", "de": "Ja. gzip im laufenden Betrieb", "source": "https://nginx.org/en/docs/http/ngx_http_gzip_module.html" },
+        "caddy": { "en": "Yes. gzip and zstd on the fly, precompressed files", "de": "Ja. gzip und zstd im laufenden Betrieb, vorkomprimierte Dateien", "source": "https://caddyserver.com/docs/caddyfile/directives/encode" },
+        "sws": { "en": "Yes. gzip, brotli and zstd on the fly, precompressed files", "de": "Ja. gzip, Brotli und zstd im laufenden Betrieb, vorkomprimierte Dateien", "source": "https://static-web-server.net/v2/configuration/command-line-arguments.html" },
+        "gostatic": { "en": "Not documented", "de": "Nicht dokumentiert", "source": null }
+      }
+    },
+    {
+      "id": "base",
+      "group": "image",
+      "label": { "en": "Base of the image", "de": "Basis des Images" },
+      "cells": {
+        "static-server": { "en": "scratch, one binary", "de": "scratch, eine Binärdatei", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/04.reference/5.commands.md" },
+        "nginx": { "en": "Debian, alpine variants", "de": "Debian, Varianten mit Alpine", "source": "https://raw.githubusercontent.com/nginx/docker-nginx/master/stable/debian/Dockerfile" },
+        "caddy": { "en": "Alpine", "de": "Alpine", "source": "https://raw.githubusercontent.com/caddyserver/caddy-docker/master/2.11/alpine/Dockerfile" },
+        "sws": { "en": "scratch, alpine and debian variants", "de": "scratch, Varianten mit Alpine und Debian", "source": "https://static-web-server.net/v2/features/docker.html" },
+        "gostatic": { "en": "scratch", "de": "scratch", "source": "https://github.com/PierreZ/goStatic" }
+      }
+    },
+    {
+      "id": "size",
+      "group": "image",
+      "label": { "en": "Size, compressed, amd64", "de": "Größe, komprimiert, amd64" },
+      "cells": {
+        "static-server": { "en": "3.5 MB", "de": "3,5 MB", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/build/static-server/Containerfile" },
+        "nginx": { "en": "66.6 MB, unprivileged 63.5 MB", "de": "66,6 MB, unprivileged 63,5 MB", "source": "https://hub.docker.com/_/nginx/tags" },
+        "caddy": { "en": "24.8 MB", "de": "24,8 MB", "source": "https://hub.docker.com/_/caddy/tags" },
+        "sws": { "en": "3.8 MB", "de": "3,8 MB", "source": "https://github.com/static-web-server/static-web-server/pkgs/container/static-web-server" },
+        "gostatic": { "en": "1.9 MB", "de": "1,9 MB", "source": "https://hub.docker.com/r/pierrezemb/gostatic/tags" }
+      }
+    },
+    {
+      "id": "nonroot",
+      "group": "image",
+      "label": { "en": "Runs as non-root", "de": "Läuft ohne Root-Rechte" },
+      "cells": {
+        "static-server": { "en": "Yes. User 65532", "de": "Ja. Nutzer 65532", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/04.reference/5.commands.md" },
+        "nginx": { "en": "Partly. Only the unprivileged image", "de": "Teilweise. Nur das Image unprivileged", "source": "https://raw.githubusercontent.com/nginx/docker-nginx/master/stable/debian/Dockerfile" },
+        "caddy": { "en": "No. The image sets no user", "de": "Nein. Das Image setzt keinen Nutzer", "source": "https://raw.githubusercontent.com/caddyserver/caddy-docker/master/2.11/alpine/Dockerfile" },
+        "sws": { "en": "Not documented. The pages say nothing about the scratch image", "de": "Nicht dokumentiert. Die Seiten sagen nichts zum Image auf scratch", "source": "https://static-web-server.net/v2/features/docker.html" },
+        "gostatic": { "en": "Yes. User appuser", "de": "Ja. Nutzer appuser", "source": "https://github.com/PierreZ/goStatic" }
+      }
+    },
+    {
+      "id": "readonly",
+      "group": "image",
+      "label": { "en": "Read-only root file system", "de": "Schreibgeschütztes Root-Dateisystem" },
+      "cells": {
+        "static-server": { "en": "Yes. Every example is tested that way", "de": "Ja. Jedes Beispiel wird so getestet", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/03.concepts/2.security-model.md" },
+        "nginx": { "en": "Yes. With volumes for cache and run", "de": "Ja. Mit Volumes für Cache und Run", "source": "https://hub.docker.com/_/nginx" },
+        "caddy": { "en": "Not documented. Needs writable data and config folders", "de": "Nicht dokumentiert. Braucht beschreibbare Ordner für Daten und Konfiguration", "source": "https://hub.docker.com/_/caddy" },
+        "sws": { "en": "Not documented", "de": "Nicht dokumentiert", "source": null },
+        "gostatic": { "en": "Not documented", "de": "Nicht dokumentiert", "source": null }
+      }
+    },
+    {
+      "id": "license",
+      "group": "image",
+      "label": { "en": "License", "de": "Lizenz" },
+      "cells": {
+        "static-server": { "en": "Apache-2.0", "de": "Apache-2.0", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/LICENSE" },
+        "nginx": { "en": "BSD-2-Clause", "de": "BSD-2-Clause", "source": "https://nginx.org/LICENSE" },
+        "caddy": { "en": "Apache-2.0", "de": "Apache-2.0", "source": "https://github.com/caddyserver/caddy" },
+        "sws": { "en": "MIT or Apache-2.0", "de": "MIT oder Apache-2.0", "source": "https://static-web-server.net/v2/license.html" },
+        "gostatic": { "en": "GPL-2.0", "de": "GPL-2.0", "source": "https://github.com/PierreZ/goStatic" }
+      }
+    },
+    {
+      "id": "tls",
+      "group": "operations",
+      "label": { "en": "TLS and certificate reload", "de": "TLS und Neuladen des Zertifikats" },
+      "cells": {
+        "static-server": { "en": "Yes. TLS 1.3 only, reloads a renewed certificate", "de": "Ja. Nur TLS 1.3, lädt ein erneuertes Zertifikat nach", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/02.guides/3.turn-on-tls.md" },
+        "nginx": { "en": "Yes. TLS 1.3, reload with nginx -s reload", "de": "Ja. TLS 1.3, Neuladen mit nginx -s reload", "source": "https://nginx.org/en/docs/control.html" },
+        "caddy": { "en": "Partly. TLS 1.3, reload of certificate files not documented", "de": "Teilweise. TLS 1.3, Neuladen von Zertifikatsdateien nicht dokumentiert", "source": "https://caddyserver.com/docs/caddyfile/directives/tls" },
+        "sws": { "en": "Partly. TLS 1.2 and 1.3, reload not documented", "de": "Teilweise. TLS 1.2 und 1.3, Neuladen nicht dokumentiert", "source": "https://static-web-server.net/v2/features/http2-tls.html" },
+        "gostatic": { "en": "No. No TLS", "de": "Nein. Kein TLS", "source": "https://github.com/PierreZ/goStatic" }
+      }
+    },
+    {
+      "id": "metrics",
+      "group": "operations",
+      "label": { "en": "Metrics", "de": "Metriken" },
+      "cells": {
+        "static-server": { "en": "Yes. Prometheus on its own port, off by default", "de": "Ja. Prometheus auf einem eigenen Port, standardmäßig aus", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/02.guides/4.expose-metrics.md" },
+        "nginx": { "en": "No. Only stub_status as plain text", "de": "Nein. Nur stub_status als Text", "source": "https://nginx.org/en/docs/http/ngx_http_stub_status_module.html" },
+        "caddy": { "en": "Yes. Prometheus on the admin API", "de": "Ja. Prometheus über die Admin-API", "source": "https://caddyserver.com/docs/metrics" },
+        "sws": { "en": "Yes. Prometheus, off by default", "de": "Ja. Prometheus, standardmäßig aus", "source": "https://static-web-server.net/v2/features/metrics.html" },
+        "gostatic": { "en": "Not documented", "de": "Nicht dokumentiert", "source": null }
+      }
+    },
+    {
+      "id": "healthcheck",
+      "group": "operations",
+      "label": { "en": "Health check", "de": "Health-Check" },
+      "cells": {
+        "static-server": { "en": "Yes. /healthz and static-server healthcheck", "de": "Ja. /healthz und static-server healthcheck", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/04.reference/5.commands.md" },
+        "nginx": { "en": "No. No endpoint in the image", "de": "Nein. Kein Endpunkt im Image", "source": "https://raw.githubusercontent.com/nginx/docker-nginx/master/stable/debian/Dockerfile" },
+        "caddy": { "en": "No. A route you write yourself", "de": "Nein. Eine Route, die du selbst schreibst", "source": "https://caddyserver.com/docs/caddyfile/directives/respond" },
+        "sws": { "en": "Yes. /health, off by default", "de": "Ja. /health, standardmäßig aus", "source": "https://static-web-server.net/v2/features/health-endpoint.html" },
+        "gostatic": { "en": "Yes. /health with a flag", "de": "Ja. /health mit einem Schalter", "source": "https://github.com/PierreZ/goStatic" }
+      }
+    },
+    {
+      "id": "proxy",
+      "group": "server",
+      "label": { "en": "Reverse proxy", "de": "Reverse-Proxy" },
+      "cells": {
+        "static-server": { "en": "No", "de": "Nein", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/01.getting-started/1.what-is-static-server.md" },
+        "nginx": { "en": "Yes", "de": "Ja", "source": "https://nginx.org/en/docs/http/ngx_http_proxy_module.html" },
+        "caddy": { "en": "Yes. With load balancing", "de": "Ja. Mit Lastverteilung", "source": "https://caddyserver.com/docs/caddyfile/directives/reverse_proxy" },
+        "sws": { "en": "No", "de": "Nein", "source": "https://static-web-server.net/v2/configuration/command-line-arguments.html" },
+        "gostatic": { "en": "Not documented", "de": "Nicht dokumentiert", "source": null }
+      }
+    },
+    {
+      "id": "rewrites",
+      "group": "server",
+      "label": { "en": "Rewrites and redirects", "de": "Rewrites und Redirects" },
+      "cells": {
+        "static-server": { "en": "No", "de": "Nein", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/01.getting-started/1.what-is-static-server.md" },
+        "nginx": { "en": "Yes. With regular expressions", "de": "Ja. Mit regulären Ausdrücken", "source": "https://nginx.org/en/docs/http/ngx_http_rewrite_module.html" },
+        "caddy": { "en": "Yes. rewrite and redir", "de": "Ja. rewrite und redir", "source": "https://caddyserver.com/docs/caddyfile/directives/rewrite" },
+        "sws": { "en": "Yes. With glob patterns", "de": "Ja. Mit Glob-Mustern", "source": "https://static-web-server.net/v2/features/url-redirects.html" },
+        "gostatic": { "en": "Partly. Only HTTP to HTTPS", "de": "Teilweise. Nur HTTP zu HTTPS", "source": "https://github.com/PierreZ/goStatic" }
+      }
+    },
+    {
+      "id": "auto_certs",
+      "group": "server",
+      "label": { "en": "Automatic certificates", "de": "Automatische Zertifikate" },
+      "cells": {
+        "static-server": { "en": "No", "de": "Nein", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/docs/01.getting-started/1.what-is-static-server.md" },
+        "nginx": { "en": "Partly. Only with an add-on module", "de": "Teilweise. Nur mit einem Zusatzmodul", "source": "https://nginx.org/en/docs/http/ngx_http_acme_module.html" },
+        "caddy": { "en": "Yes. Built in", "de": "Ja. Eingebaut", "source": "https://caddyserver.com/docs/automatic-https" },
+        "sws": { "en": "Not documented", "de": "Nicht dokumentiert", "source": null },
+        "gostatic": { "en": "No", "de": "Nein", "source": "https://github.com/PierreZ/goStatic" }
+      }
+    }
+  ]
+}

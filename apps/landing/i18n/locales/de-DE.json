@@ -15,9 +15,13 @@
     "light": "Hell",
     "dark": "Dunkel"
   },
+  "copy": {
+    "label": "In die Zwischenablage kopieren",
+    "done": "Kopiert"
+  },
   "meta": {
-    "title": "static-server: ein gehärteter Dateiserver für deine Website-Images",
-    "description": "Baue eine Website einmal. static-server schreibt beim Start des Containers deine Adressen, deinen Basispfad und deine Links hinein und liefert sie von scratch mit einer strengen Content Security Policy aus. Apache-2.0."
+    "title": "static-server: ein Basis-Image für statische Websites und Single-Page-Apps",
+    "description": "Ein Basis-Image, das deine gebaute Website von scratch ohne Root-Rechte ausliefert. Beim Start schreibt es den Basispfad und deine Werte in die Dateien und setzt eine Content Security Policy mit Hashes. Apache-2.0."
   },
   "nav": {
     "label": "Hauptnavigation",
@@ -26,104 +30,105 @@
     "repository": "Quell-Repository auf GitHub"
   },
   "hero": {
-    "title": "Ein Dateiserver für deine Website-Images, standardmäßig gehärtet",
-    "lead": "Baue deine Website einmal. static-server schreibt beim Start des Containers deine Adressen, deinen Basispfad und deine Links hinein und liefert sie mit einer strengen Content Security Policy aus.",
+    "title": "Ein gehärtetes Basis-Image für statische Websites",
+    "lead": "Baue deine Website einmal. Beim Start schreibt static-server den Basispfad und deine Werte in die Dateien und liefert sie mit einer Content Security Policy aus, die ohne unsafe-inline auskommt.",
     "start": "Dokumentation lesen",
+    "compare": "Vergleich",
     "source": "Quellcode ansehen",
-    "note": "Apache-2.0. Baut auf scratch auf und läuft als Nutzer ohne Root-Rechte.",
+    "note": "Apache-2.0. Baut auf scratch auf, läuft als Nutzer 65532, hat keine Shell.",
     "windowTitle": "Eine Beispiel-Website: ihr Manifest und die Ausgabe des Servers",
     "manifestTitle": "static-server.yaml",
     "terminalTitle": "Terminal",
     "pictureAlt": "Das Manifest einer Beispiel-Website neben der Ausgabe von static-server, wenn er die Website prüft und startet"
   },
-  "guarantees": {
-    "eyebrow": "Was er garantiert",
-    "title": "Gehärtet, wo es zählt",
-    "intro": "Jede Aussage unten ist getestet. Die Dokumentation sagt, wie.",
+  "install": {
+    "label": "So nutzt du es",
     "image": {
-      "title": "Wenig Angriffsfläche",
-      "text": "Das Image baut auf scratch auf und enthält eine einzige Binärdatei. Es hat keine Shell und läuft als Nutzer 65532."
+      "label": "Basis-Image in einem Containerfile",
+      "hint": "Kopiere deine Dateien und das Manifest in dein eigenes Image. Der Build scheitert, wenn die Website falsch ist."
     },
-    "readonly": {
-      "title": "Schreibgeschützt und ohne Privilegien",
-      "text": "Der Server läuft mit schreibgeschütztem Dateisystem, ohne Capabilities und ohne neue Privilegien. Die Prüfungen des Repositorys starten jedes Beispiel so."
-    },
-    "offline": {
-      "title": "Keine Verbindungen zu anderen Servern",
-      "text": "Der Server baut nie eine Verbindung nach außen auf. Die Prüfungen starten die Beispiele ohne Netzwerk, und ein Test scheitert, wenn Code außerhalb des Health-Checks eine Verbindung öffnen kann."
-    },
-    "files": {
-      "title": "Nur deine Dateien",
-      "text": "Ein Pfad kann den Ordner der Website nicht verlassen. Der Server listet Verzeichnisse nie auf, versteckte Dateien antworten mit 404, und ein Link folgt denselben Regeln wie eine Datei."
-    },
-    "policy": {
-      "title": "Eine Policy ohne unsicheren Code",
-      "text": "Jede Seite bekommt eine Content Security Policy mit dem Hash jedes Inline-Skripts und Inline-Stils. Sie erlaubt nie unsafe-inline oder unsafe-eval."
-    },
-    "values": {
-      "title": "Werte bleiben Werte",
-      "text": "Jeder Wert hat einen Typ mit einfachen ASCII-Regeln. Ein Wert kann einer Seite kein Element, kein Attribut und kein Skript hinzufügen."
-    },
-    "placeholders": {
-      "title": "Kein Platzhalter gelangt nach außen",
-      "text": "Der Server prüft jede Datei auf übrig gebliebene Platzhalter und startet nicht, wenn einer bleibt. Der Befehl check findet dasselbe Problem schon beim Bauen des Images."
-    },
-    "limits": {
-      "title": "Grenzen für langsame Clients",
-      "text": "Header, Verbindungen und die Zeit einer Antwort sind begrenzt. Nur GET und HEAD funktionieren. Schaltest du TLS ein, spricht der Server nur TLS 1.3."
-    },
-    "link": "Wie wir jede Garantie testen"
+    "folder": {
+      "label": "Eingebundener Ordner mit Podman oder Docker",
+      "hint": "Probiere eine Website ohne Build aus. Mit Docker schreibst du docker statt podman."
+    }
   },
   "how": {
     "eyebrow": "So funktioniert es",
-    "title": "Einmal bauen, beim Start einstellen",
-    "intro": "Ein Image deiner Website läuft auf einem eigenen Host oder unter einem Pfad. Das wählst du beim Start des Containers.",
+    "title": "Einmal bauen, Werte beim Start setzen",
+    "intro": "Dasselbe Image läuft auf einem eigenen Host oder unter einem Pfad.",
     "step1": {
-      "title": "Einmal bauen",
-      "text": "Baue die Website mit Platzhaltern für den Basispfad und für jeden Wert, den du später setzen willst."
+      "title": "Platzhalter schreiben",
+      "text": "Baue die Website mit Platzhaltern für den Basispfad und für jeden Wert, etwa die Adresse deiner Dokumentation."
     },
     "step2": {
-      "title": "Beschreiben",
-      "text": "Schreibe ein Manifest, das die Werte, ihre Typen und das nennt, was die Policy erlauben darf."
+      "title": "Werte beschreiben",
+      "text": "In static-server.yaml steht jeder Wert mit seinem Typ und was die Policy erlauben darf."
     },
     "step3": {
       "title": "Im Build prüfen",
-      "text": "Starte static-server check im Image-Build. Der Befehl scheitert, wenn das Manifest oder eine Datei falsch ist."
+      "text": "Der Befehl static-server check lässt den Build scheitern, wenn das Manifest falsch ist oder ein Platzhalter übrig bleibt."
     },
     "step4": {
-      "title": "Beim Start einstellen",
-      "text": "Setze die öffentliche Adresse und die Werte beim Start des Containers. Der Server schreibt sie im Speicher in die Dateien, bevor er den Inline-Code hasht."
+      "title": "Beim Start setzen",
+      "text": "Gib die öffentliche Adresse und die Werte als Umgebungsvariablen mit. Der Server schreibt sie im Speicher in die Dateien und bildet danach die Hashes des Inline-Codes."
     }
   },
-  "compare": {
-    "eyebrow": "Andere Server",
-    "title": "Gute Werkzeuge für andere Aufgaben",
-    "intro": "Das wissen wir über sie, mit einem Link zur Quelle jeder Aussage. Prüfe die Angaben in ihrer Dokumentation, bevor du dich entscheidest.",
-    "swsName": "static-web-server",
-    "swsText": "Ein Rust-Server mit Kompression, TLS, Verzeichnisliste und Konfiguration in einer TOML-Datei.",
-    "caddyName": "Caddy file_server",
-    "caddyText": "Ein allgemeiner Webserver mit Dateimodul, konfiguriert in einem Caddyfile.",
-    "nginxName": "nginx unprivileged",
-    "nginxText": "nginx, der als normaler Nutzer läuft. Er legt seine PID-Datei und seine temporären Dateien in /tmp ab.",
-    "gostaticName": "goStatic",
-    "gostaticText": "Ein Go-Server auf scratch mit einer Datei für eigene Header und einem Rückfall für Single-Page-Apps. GPL-2.0.",
-    "darkhttpdName": "darkhttpd",
-    "darkhttpdText": "Ein Single-Thread-Server in C, der chroot nutzen und Rechte abgeben kann.",
-    "ownTitle": "Was static-server zusätzlich bietet",
-    "ownText": "Er schreibt Laufzeitwerte und den Basispfad in eine einmal gebaute Website, hasht den Inline-Code für die Policy und startet nicht, wenn ein Platzhalter übrig ist.",
-    "notTitle": "Was er nicht tut",
-    "notText": "Er arbeitet nicht als Proxy, schreibt nichts per Regel um, leitet nicht per Regel um, listet keine Verzeichnisse auf und komprimiert nicht, wenn eine Anfrage eintrifft. Er bezieht keine Zertifikate."
-  },
   "use": {
-    "eyebrow": "So nutzt du es",
-    "title": "Drei Zeilen in deinem Containerfile",
-    "intro": "Beginne mit dem Image, kopiere deine Dateien und dein Manifest, fertig. Lege eine Version und ihren Digest fest.",
-    "windowTitle": "Containerfile",
+    "eyebrow": "Beispiel",
+    "title": "Eine Website und eine Single-Page-App",
+    "intro": "Das Manifest führt die Werte der Website auf. Die Befehle folgen dem Weg, den du oben auf der Seite gewählt hast.",
+    "variantLabel": "Art der Website",
+    "site": {
+      "label": "Vorgerenderte Website",
+      "text": "Unbekannte Pfade antworten mit 404. Dieses Manifest nennt einen Wert, docs_url."
+    },
+    "spa": {
+      "label": "Single-Page-App",
+      "text": "Unbekannte Pfade fallen auf index.html zurück. Der Server schreibt die API-Adresse in config.json und erlaubt sie in der Policy."
+    },
+    "startImage": "Bauen und starten",
+    "startFolder": "Aus einem Ordner starten",
     "link": "Deine erste Website"
+  },
+  "guarantees": {
+    "eyebrow": "Härtung",
+    "title": "Was der Server erlaubt und was nicht",
+    "intro": "Zu jeder Aussage gibt es einen Test im Repository.",
+    "image": {
+      "title": "Eine Binärdatei",
+      "text": "Das Image baut auf scratch auf. Es hat keine Shell und läuft als Nutzer 65532."
+    },
+    "readonly": {
+      "title": "Schreibgeschützt",
+      "text": "Er läuft mit schreibgeschütztem Dateisystem, ohne Capabilities und ohne neue Privilegien. Das Repository startet jedes Beispiel so."
+    },
+    "offline": {
+      "title": "Keine Verbindungen nach außen",
+      "text": "Der Server baut nie eine Verbindung nach außen auf. Die Prüfungen starten die Beispiele ohne Netzwerk."
+    },
+    "files": {
+      "title": "Nur deine Dateien",
+      "text": "Ein Pfad kann den Ordner der Website nicht verlassen. Verzeichnisse werden nicht aufgelistet, versteckte Dateien antworten mit 404."
+    },
+    "policy": {
+      "title": "Kein unsicherer Code in der Policy",
+      "text": "Jede Seite bekommt eine Content Security Policy mit dem Hash jedes Inline-Skripts und Inline-Stils. Sie erlaubt nie unsafe-inline oder unsafe-eval."
+    },
+    "limits": {
+      "title": "Grenzen",
+      "text": "Header, Verbindungen und die Dauer einer Antwort sind begrenzt. Nur GET und HEAD funktionieren."
+    },
+    "link": "Wie jede Aussage getestet wird"
+  },
+  "compare": {
+    "eyebrow": "Vergleich",
+    "title": "Neben nginx, Caddy und static-web-server",
+    "text": "Die Dokumentation vergleicht static-server Zeile für Zeile mit nginx, Caddy, static-web-server und goStatic, mit einer Quelle für jede Zelle. Sie sagt auch, wann eines der anderen die bessere Wahl ist, etwa für einen Reverse-Proxy oder automatische Zertifikate.",
+    "link": "Vergleich lesen"
   },
   "license": {
     "eyebrow": "Lizenz",
-    "title": "Open Source unter Apache-2.0",
+    "title": "Apache-2.0",
     "text": "Nutze es, ändere es und liefere es in deinen eigenen Images aus. Der Quellcode, die Prüfungen und der Release-Workflow liegen im Repository.",
     "reportTitle": "Eine Schwachstelle melden",
     "reportText": "Schreibe an security{'@'}ostendorf.cloud. Bitte eröffne kein öffentliches Issue.",

@@ -1,7 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="static-server">
-  <rect width="32" height="32" rx="7" fill="#00656e"/>
-  <rect x="6" y="7" width="20" height="7" rx="2" fill="none" stroke="#ffffff" stroke-width="2"/>
-  <rect x="6" y="18" width="20" height="7" rx="2" fill="none" stroke="#ffffff" stroke-width="2"/>
-  <circle cx="10.5" cy="10.5" r="1.3" fill="#ffffff"/>
-  <circle cx="10.5" cy="21.5" r="1.3" fill="#ffffff"/>
+  <style>
+    .tile { fill: #a05000 }
+    .ink { fill: #ffffff; stroke: #ffffff }
+    .line { fill: none; stroke: #ffffff }
+    .light { fill: #a05000 }
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: #f7ac4d }
+      .ink { fill: #1d1a16; stroke: #1d1a16 }
+      .line { stroke: #1d1a16 }
+      .light { fill: #f7ac4d }
+    }
+  </style>
+  <rect class="tile" width="32" height="32" rx="7"/>
+  <rect class="line" x="6" y="7" width="20" height="7" rx="2" stroke-width="2"/>
+  <rect class="ink" x="6" y="18" width="20" height="7" rx="2" stroke-width="2"/>
+  <circle class="ink" cx="10.5" cy="10.5" r="1.3" stroke="none"/>
+  <circle class="light" cx="10.5" cy="21.5" r="1.3"/>
 </svg>

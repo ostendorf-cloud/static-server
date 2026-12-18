@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { ArrowRight, Ban, FileCheck, Gauge, Layers, LockKeyhole, PackageMinus, ShieldCheck, Wifi } from '@lucide/vue'
+import { ArrowRight, Ban, Gauge, LockKeyhole, PackageMinus, ShieldCheck, Wifi } from '@lucide/vue'
 
 // What the server guarantees, in plain words. The documentation has the table with the tests. The
 // keys are written out, so the check for unused keys sees them.
@@ -12,14 +12,12 @@ const items = [
   { icon: Wifi, title: 'guarantees.offline.title', text: 'guarantees.offline.text' },
   { icon: Ban, title: 'guarantees.files.title', text: 'guarantees.files.text' },
   { icon: ShieldCheck, title: 'guarantees.policy.title', text: 'guarantees.policy.text' },
-  { icon: FileCheck, title: 'guarantees.values.title', text: 'guarantees.values.text' },
-  { icon: Layers, title: 'guarantees.placeholders.title', text: 'guarantees.placeholders.text' },
   { icon: Gauge, title: 'guarantees.limits.title', text: 'guarantees.limits.text' },
 ]
 </script>
 
 <template>
-  <section aria-labelledby="guarantees" class="border-t px-4 py-20 sm:px-6 sm:py-28">
+  <section aria-labelledby="guarantees" class="px-4 py-20 sm:px-6 sm:py-28">
     <SectionHeading
       id="guarantees"
       :eyebrow="t('guarantees.eyebrow')"
@@ -27,9 +25,9 @@ const items = [
       :title="t('guarantees.title')"
       :intro="t('guarantees.intro')"
     />
-    <ul class="mx-auto mt-14 grid max-w-6xl gap-6 sm:grid-cols-2 lg:grid-cols-4">
+    <ul class="mx-auto mt-14 grid max-w-6xl gap-6 sm:grid-cols-2 lg:grid-cols-3">
       <li v-for="item in items" :key="item.title">
-        <UiCard class="h-full gap-4 shadow-none">
+        <UiCard class="h-full gap-4 bg-card/70 shadow-none backdrop-blur-none">
           <UiCardHeader class="gap-4">
             <span class="flex size-10 items-center justify-center rounded-md bg-muted text-primary">
               <component :is="item.icon" class="size-5" aria-hidden="true" />
