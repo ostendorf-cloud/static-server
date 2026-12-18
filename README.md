@@ -25,7 +25,7 @@ static-server serves the files of a site from a container that runs from `scratc
 
 ## 🚧 Status
 
-Early development. The server, the examples and the image checks work. The landing page, the documentation site and the Helm chart follow.
+Early development. The server, the examples, the landing page, the documentation site and the Helm chart work together.
 
 ## 🚀 Quick start
 
@@ -35,7 +35,7 @@ You need [mise](https://mise.jdx.dev) and a container engine.
 mise install
 task image            # build the base image
 task image:examples   # build a prerendered site and a single page app on it
-task check            # every check, including a hardened run of both examples
+task check            # every check, including a hardened run of the images
 ```
 
 A site image starts from the base image:

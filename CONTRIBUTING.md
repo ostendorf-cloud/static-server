@@ -4,15 +4,21 @@
 
 ```sh
 mise install
+git config core.hooksPath hooks/git
+task install:web
 ```
 
-You need a container engine for `check:image`. The default is Podman. Set `ENGINE=docker` to use Docker.
+The commit hook needs `python3` on the path. You need a container engine for `check:image` and `check:chart-install`. The default is Podman. Set `ENGINE=docker` to use Docker for the chart install.
+
+The repository holds the server (`cmd`, `internal`), the landing page (`apps/landing`), the documentation app (`apps/docs`) with its pages in `docs/` and `docs/de/`, the images (`build/`) and the Helm chart (`charts/static-server`). `task dev:docs` serves the documentation on port 3100 and `task dev:landing` the landing page on port 3200.
 
 ## Checks
 
 ```sh
-task check
+task check --concurrency 4
 ```
+
+The full run builds images, starts a kind cluster and runs browsers. A lower concurrency keeps the builds from timing out on a small machine.
 
 Each check is its own task named `check:<name>`. CI runs one job per check, named like the check. Each job is a required status of `main`.
 
@@ -20,6 +26,12 @@ Each check is its own task named `check:<name>`. CI runs one job per check, name
 - `check:fuzz` runs every fuzz test for a short time. A finding is a bug to fix, and its input becomes a seed in `testdata`.
 - `check:image` builds the base image and the two examples, and runs each of them read-only, without capabilities and without network. It then runs each with a published port on the loopback address and reads real answers.
 - `check:scripts-lint` and `check:scripts-test` cover the Python scripts.
+- `check:docs-i18n`, `check:docs-lint`, `check:docs-links`, `check:docs-test` and `check:docs-typecheck` cover the documentation: both languages have the same pages, and no link or anchor is broken.
+- `check:landing-i18n`, `check:landing-lint`, `check:landing-test`, `check:landing-typecheck` and `check:landing-e2e` cover the landing page. The browser tests run against the real server, with an accessibility scan.
+- `check:seo` builds both sites as the images build them, serves them with the real server in two layouts (one origin with paths, and one origin each) and checks the search engine data of every page the sitemaps list.
+- `check:chart-lint`, `check:chart-unittest`, `check:chart-kubeconform`, `check:chart-docs` and `check:chart-install` cover the chart. The last one installs it into a kind cluster in both layouts and requests the pages.
+- `check:commits` checks the commit messages of the range from `origin/main`. A repository without a remote checks every commit.
+- `check:go-mod` fails when `go.mod` is not what `go mod tidy` writes.
 - `check:gitignore` fails when the `.gitignore` differs from the stacks in its managed region. `task gitignore:sync` renders the region again after a tool update. Add own lines below the region, with a comment that says why.
 
 ## Commits and pull requests
@@ -31,10 +43,10 @@ Each check is its own task named `check:<name>`. CI runs one job per check, name
 
 ## Releases
 
-Releases are cut with `release-me`. It keeps one release pull request open with the next version and the changelog. Merging that pull request tags the commit and creates the release as a draft. The workflow `release` then builds the image `ghcr.io/<owner>/static-server` for `linux/amd64` and `linux/arm64`, pushes it with an SBOM and a provenance attestation, and signs it with keyless `cosign`. When the image is there, the workflow makes the release public.
+Releases are cut with `release-me`. It keeps one release pull request open with the next version and the changelog. Merging that pull request tags the commit and creates the release as a draft. The workflow `release` then builds the images `ghcr.io/<owner>/static-server`, `static-server-docs` and `static-server-landing` for `linux/amd64` and `linux/arm64`, pushes each with an SBOM and a provenance attestation, and signs it with keyless `cosign`. The docs and the landing image start from the base image by its digest. After the images it pushes the chart as `oci://ghcr.io/<owner>/charts/static-server` and signs it. The version of the chart and its `appVersion` is the release version, and the release pull request sets both. When everything is there, the workflow makes the release public.
 
-The image has one tag, its full version. No tag moves, and a published version is never overwritten. To repeat a failed publish for an existing tag, run the workflow by hand on `main` with the tag. The tag must be on `main` and have a release. The repeat completes what is missing.
+Every image has one tag, its full version. No tag moves, and a published version is never overwritten. To repeat a failed publish for an existing tag, run the workflow by hand on `main` with the tag. The tag must be on `main` and have a release. The repeat completes what is missing.
 
 Releases start once the variable `GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY` of a GitHub App with write access to contents, pull requests and issues exist. Until then the release job is skipped.
 
-After the first release the owner makes the package `static-server` public in the package settings.
+After the first release the owner makes the packages `static-server`, `static-server-docs`, `static-server-landing` and `charts/static-server` public in the package settings.
