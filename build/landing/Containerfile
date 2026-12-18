@@ -24,7 +24,10 @@ ENV LANDING_SITE_URL=https://__ss_origin__.invalid/__ss_base__ \
     LANDING_BASE=/__ss_base__ \
     NUXT_APP_BASE_URL=/__ss_base__/
 # The result is in apps/landing/.output/public.
-RUN pnpm --filter @static-server/landing exec nuxt generate
+# A module that logs an error line fails the build, as the exit code does not show it.
+RUN pnpm --filter @static-server/landing exec nuxt generate > /tmp/generate.log 2>&1; status=$?; \
+    cat /tmp/generate.log; \
+    test "$status" -eq 0 && ! grep -Eq '^(\[[^]]+\])?[[:space:]]*ERROR' /tmp/generate.log
 
 FROM ${BASE}
 
