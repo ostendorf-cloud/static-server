@@ -50,7 +50,12 @@ class Tools:
         text = " ".join(command)
         if text.startswith("go build"):
             output = Path(command[command.index("-o") + 1])
-            output.write_bytes(f"binary {(env or {})['GOOS']} {(env or {})['GOARCH']}".encode())
+            target = env or {}
+            system = f"{target.get('GOOS', 'host')} {target.get('GOARCH', 'host')}"
+            output.write_bytes(f"binary {system}".encode())
+        elif command[0].endswith("/host/static-server"):
+            # The binary for this machine prints the man page and the completions.
+            return "printed by " + " ".join(command[1:]) + "\n"
         elif text.startswith("gh release view"):
             return "\n".join(self.assets) + "\n"
         elif text.startswith("gh release download"):
@@ -145,11 +150,14 @@ class Build(Case):
         self.assertEqual(
             sorted(p.name for p in self.dist.iterdir()), sorted([*ARCHIVES, CHECKSUMS])
         )
-        self.assertEqual(len(tools.started("go build")), 6)
+        # One build for each system, and one for this machine that prints the man page.
+        self.assertEqual(len(tools.started("go build")), 7)
         self.assertEqual(tools.started("gh"), [])
         self.assertEqual(tools.started("cosign"), [])
         self.assertEqual(
-            sorted((env or {})["GOOS"] + "/" + (env or {})["GOARCH"] for env in tools.envs),
+            sorted(
+                env["GOOS"] + "/" + env["GOARCH"] for env in tools.envs if env and "GOOS" in env
+            ),
             [
                 "darwin/amd64",
                 "darwin/arm64",
@@ -163,9 +171,24 @@ class Build(Case):
     def test_each_archive_holds_its_binary_the_license_and_the_readme(self) -> None:
         self.release(Tools(), publish=False)
         with tarfile.open(self.dist / "static-server_linux_arm64.tar.gz") as tar:
-            self.assertEqual(tar.getnames(), ["static-server", "LICENSE", "README.md"])
+            self.assertEqual(
+                tar.getnames(),
+                [
+                    "static-server",
+                    "LICENSE",
+                    "README.md",
+                    "man/static-server.1",
+                    "completions/static-server.bash",
+                    "completions/_static-server",
+                    "completions/static-server.fish",
+                ],
+            )
             binary = tar.extractfile("static-server")
             self.assertEqual(binary.read() if binary else b"", b"binary linux arm64")
+            page = tar.extractfile("man/static-server.1")
+            self.assertEqual(page.read() if page else b"", b"printed by man\n")
+            fish = tar.extractfile("completions/static-server.fish")
+            self.assertEqual(fish.read() if fish else b"", b"printed by completion fish\n")
         with zipfile.ZipFile(self.dist / "static-server_windows_amd64.zip") as archive:
             self.assertEqual(archive.namelist(), ["static-server.exe", "LICENSE", "README.md"])
             self.assertEqual(archive.read("static-server.exe"), b"binary windows amd64")

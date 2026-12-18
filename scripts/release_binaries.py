@@ -136,6 +136,28 @@ def checksums_text(archives: dict[str, bytes]) -> str:
     return "\n".join(lines) + "\n"
 
 
+# The man page and the completions in an archive for Linux and macOS, each with the command
+# that prints it.
+MANUAL_FILES = (
+    ("man/static-server.1", ("man",)),
+    ("completions/static-server.bash", ("completion", "bash")),
+    ("completions/_static-server", ("completion", "zsh")),
+    ("completions/static-server.fish", ("completion", "fish")),
+)
+
+
+def manual_files(
+    run: Runner, version: str, revision: str, tmp: Path
+) -> list[tuple[str, bytes, int]]:
+    """The man page and the completions, printed by a binary built for this machine."""
+    host = tmp / "host" / NAME
+    host.parent.mkdir()
+    run(build_command(version, revision, str(host)), {"CGO_ENABLED": "0"}, None)
+    return [
+        (name, run([str(host), *args], None, None).encode(), 0o644) for name, args in MANUAL_FILES
+    ]
+
+
 def build_archives(
     run: Runner, version: str, revision: str, mtime: int, root: Path
 ) -> dict[str, bytes]:
@@ -143,13 +165,16 @@ def build_archives(
     extra = [(name, (root / name).read_bytes(), 0o644) for name in EXTRA_FILES]
     archives: dict[str, bytes] = {}
     with tempfile.TemporaryDirectory() as tmp:
+        manual = manual_files(run, version, revision, Path(tmp))
         for goos, goarch in TARGETS:
             output = Path(tmp) / f"{goos}-{goarch}" / binary_name(goos)
             output.parent.mkdir()
             run(build_command(version, revision, str(output)), build_env(goos, goarch), None)
             files = [(binary_name(goos), output.read_bytes(), 0o755), *extra]
-            pack = zip_archive if goos == "windows" else tar_archive
-            archives[archive_name(goos, goarch)] = pack(files, mtime)
+            if goos == "windows":
+                archives[archive_name(goos, goarch)] = zip_archive(files, mtime)
+            else:
+                archives[archive_name(goos, goarch)] = tar_archive([*files, *manual], mtime)
     return archives
 
 

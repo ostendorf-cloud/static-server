@@ -25,13 +25,20 @@ import (
 	"github.com/ostendorf-cloud/static-server/internal/flags"
 	"github.com/ostendorf-cloud/static-server/internal/health"
 	"github.com/ostendorf-cloud/static-server/internal/manifest"
+	"github.com/ostendorf-cloud/static-server/internal/manual"
 	"github.com/ostendorf-cloud/static-server/internal/metrics"
 	"github.com/ostendorf-cloud/static-server/internal/serve"
 	"github.com/ostendorf-cloud/static-server/internal/settings"
 	"github.com/ostendorf-cloud/static-server/internal/tlsreload"
 )
 
-const usage = "usage: static-server <serve [flags] [dir]|check [flags] [dir]|healthcheck|version>"
+const usage = "usage: static-server <serve [flags] [dir]|check [flags] [dir]|healthcheck|version|man|completion bash|zsh|fish>"
+
+// The commands that print the man page and a completion.
+const (
+	commandMan        = "man"
+	commandCompletion = "completion"
+)
 
 // Process is everything a run takes from its surroundings.
 type Process struct {
@@ -67,9 +74,22 @@ func logHandler(w io.Writer, format string, terminal bool, level slog.Leveler) s
 // Run executes the command in args and returns the exit code: 0 fine, 1 the
 // command failed, 2 wrong usage.
 func Run(ctx context.Context, args []string, p Process) int {
-	if len(args) == 0 || !slices.Contains([]string{flags.Serve, flags.Check, "healthcheck", "version"}, args[0]) {
+	if len(args) == 0 || !slices.Contains([]string{flags.Serve, flags.Check, "healthcheck", "version", commandMan, commandCompletion}, args[0]) {
 		_, _ = fmt.Fprintln(p.Stderr, usage)
 		return 2
+	}
+	if args[0] == commandCompletion {
+		if len(args) != 2 {
+			_, _ = fmt.Fprintln(p.Stderr, usage)
+			return 2
+		}
+		script, err := manual.Completion(args[1])
+		if err != nil {
+			_, _ = fmt.Fprintf(p.Stderr, "static-server completion: %v\n%s\n", err, usage)
+			return 2
+		}
+		_, _ = io.WriteString(p.Stdout, script)
+		return 0
 	}
 	in := input{env: settings.Environment(p.Environ)}
 	var parsed flags.Result
@@ -93,6 +113,8 @@ func Run(ctx context.Context, args []string, p Process) int {
 	switch args[0] {
 	case "version":
 		_, _ = fmt.Fprintf(p.Stdout, "static-server %s (%s)\n", p.Version, p.Revision)
+	case commandMan:
+		_, _ = io.WriteString(p.Stdout, manual.Man(p.Version))
 	case "healthcheck":
 		err = healthcheck(ctx, in.env)
 	case flags.Check:
