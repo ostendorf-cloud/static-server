@@ -21,11 +21,11 @@ import (
 // limited starts a server behind a limiter and returns its address.
 func limited(t *testing.T, limiter *serve.Limiter, handler http.Handler) string {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := serve.NewServer("", limiter.Requests(handler), slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	srv := serve.NewServer("", limiter.Requests(handler), slog.New(slog.DiscardHandler))
 	srv.ConnState = limiter.ConnState
 	go func() { _ = srv.Serve(limiter.Listener(ln)) }()
 	t.Cleanup(func() { _ = srv.Close() })
@@ -38,7 +38,7 @@ var ok = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = 
 // stays open and idle.
 func keepAlive(t *testing.T, addr string) (net.Conn, *bufio.Reader) {
 	t.Helper()
-	conn, err := net.Dial("tcp", addr)
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestBusyConnectionsAreNotClosedForANewOne(t *testing.T) {
 	addr := limited(t, serve.NewLimiter(serve.LimiterOptions{Max: 3}), busy)
 	var held []net.Conn
 	for range 3 {
-		c, err := net.Dial("tcp", addr)
+		c, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", addr)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,7 +128,7 @@ func TestBusyConnectionsAreNotClosedForANewOne(t *testing.T) {
 		held = append(held, c)
 	}
 	started.Wait()
-	extra, err := net.Dial("tcp", addr)
+	extra, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestOneAddressCannotHoldMoreThanItsShare(t *testing.T) {
 	addr := limited(t, serve.NewLimiter(serve.LimiterOptions{Max: 100, PerClient: 2}), ok)
 	keepAlive(t, addr)
 	keepAlive(t, addr)
-	third, err := net.Dial("tcp", addr)
+	third, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestTheForwardedAddressIsLimitedOnlyBehindATrustedProxy(t *testing.T) {
 		_, _ = io.WriteString(w, "ok")
 	})
 	get := func(addr, path, forwarded string) int {
-		conn, err := net.Dial("tcp", addr)
+		conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", addr)
 		if err != nil {
 			return 0
 		}
@@ -244,7 +244,7 @@ func TestTheForwardedAddressIsLimitedOnlyBehindATrustedProxy(t *testing.T) {
 
 func TestTheIdleTimeoutIsShort(t *testing.T) {
 	t.Parallel()
-	srv := serve.NewServer(":0", http.NotFoundHandler(), slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	srv := serve.NewServer(":0", http.NotFoundHandler(), slog.New(slog.DiscardHandler))
 	if srv.IdleTimeout <= 0 || srv.IdleTimeout > 15*time.Second {
 		t.Errorf("IdleTimeout = %v, want a few seconds", srv.IdleTimeout)
 	}

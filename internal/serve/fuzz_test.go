@@ -3,7 +3,6 @@
 package serve_test
 
 import (
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -64,7 +63,7 @@ func FuzzResolvePath(f *testing.F) {
 		must(err)
 		app, err := serve.NewApp(root.FS(), s)
 		must(err)
-		handlers[mode] = serve.Handler(app, serve.OptionsOf(s), slog.New(slog.NewJSONHandler(io.Discard, nil)), nil)
+		handlers[mode] = serve.Handler(app, serve.OptionsOf(s), slog.New(slog.DiscardHandler), nil)
 	}
 
 	for _, seed := range []string{
@@ -84,7 +83,7 @@ func FuzzResolvePath(f *testing.F) {
 			return
 		}
 		for mode, h := range handlers {
-			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 			req.URL.Path, req.URL.RawPath = u.Path, u.RawPath
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)

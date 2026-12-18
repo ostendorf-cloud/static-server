@@ -16,6 +16,13 @@ linters:
     - contextcheck
     - gocritic
     - misspell
+    - ineffassign
+    - unused
+    - exhaustive
+    - noctx
+    - sloglint
+    - unconvert
+    - unparam
   exclusions:
     generated: strict
 

@@ -88,7 +88,7 @@ func TestASymlinkOutOfTheRootIsNotFollowed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewApp: %v", err)
 	}
-	h := serve.Handler(app, serve.OptionsOf(s), slog.New(slog.NewJSONHandler(io.Discard, nil)), nil)
+	h := serve.Handler(app, serve.OptionsOf(s), slog.New(slog.DiscardHandler), nil)
 	for _, target := range []string{"/link.txt", "/dirlink/secret.txt", "/dirlink/"} {
 		if r := get(t, h, target); strings.Contains(r.body, "SECRET") || r.Code == http.StatusOK {
 			t.Errorf("GET %s = %d %q, want a refusal", target, r.Code, r.body)
@@ -208,7 +208,7 @@ func TestStrictTransportSecurityBehindATLSProxy(t *testing.T) {
 func TestStrictTransportSecurityOverTLS(t *testing.T) {
 	t.Parallel()
 	h := build(t, siteFiles(), "", nil)
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	req.TLS = &tls.ConnectionState{}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -229,7 +229,7 @@ func TestInlineCodeGetsItsHashAndNothingElse(t *testing.T) {
 
 func TestLimitsAndTimeouts(t *testing.T) {
 	t.Parallel()
-	srv := serve.NewServer(":0", http.NotFoundHandler(), slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	srv := serve.NewServer(":0", http.NotFoundHandler(), slog.New(slog.DiscardHandler))
 	if srv.ReadHeaderTimeout <= 0 || srv.ReadHeaderTimeout > 10*time.Second ||
 		srv.ReadTimeout <= 0 || srv.ReadTimeout > 30*time.Second ||
 		srv.IdleTimeout <= 0 || srv.IdleTimeout > 2*time.Minute ||
@@ -241,8 +241,8 @@ func TestLimitsAndTimeouts(t *testing.T) {
 func TestAnOversizedHeaderIsRefused(t *testing.T) {
 	t.Parallel()
 	h := build(t, siteFiles(), "", nil)
-	srv := serve.NewServer("", h, slog.New(slog.NewJSONHandler(io.Discard, nil)))
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	srv := serve.NewServer("", h, slog.New(slog.DiscardHandler))
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,17 +267,17 @@ func TestAnOversizedHeaderIsRefused(t *testing.T) {
 func TestASlowHeaderIsCut(t *testing.T) {
 	t.Parallel()
 	h := build(t, siteFiles(), "", nil)
-	srv := serve.NewServer("", h, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	srv := serve.NewServer("", h, slog.New(slog.DiscardHandler))
 	// The shipped value is checked above. This run uses a short one to see the cut.
 	srv.ReadHeaderTimeout = 200 * time.Millisecond
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 
-	conn, err := net.Dial("tcp", ln.Addr().String())
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +310,7 @@ func rawStatus(t *testing.T, addr string, total int) int {
 	const lineAndHost = "GET / HTTP/1.1\r\nHost: x\r\nX-Pad: "
 	const end = "\r\n\r\n"
 	pad := total - len(lineAndHost) - len(end)
-	conn, err := net.Dial("tcp", addr)
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,8 +335,8 @@ func rawStatus(t *testing.T, addr string, total int) int {
 func TestTheHeaderLimitIsExactlyTheDocumentedOne(t *testing.T) {
 	t.Parallel()
 	h := build(t, siteFiles(), "", nil)
-	srv := serve.NewServer("", h, slog.New(slog.NewJSONHandler(io.Discard, nil)))
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	srv := serve.NewServer("", h, slog.New(slog.DiscardHandler))
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -98,6 +98,8 @@ func HashInline(doc io.Reader, styleAttrs bool) (Hashes, error) {
 			} else {
 				out.Styles = appendUnique(out.Styles, source)
 			}
+		case html.TextToken, html.EndTagToken, html.CommentToken, html.DoctypeToken:
+			// Only tags with code or attributes carry something to hash.
 		}
 	}
 }
@@ -130,7 +132,7 @@ func readRawText(z *html.Tokenizer) []byte {
 		switch z.Next() {
 		case html.TextToken:
 			body = append(body, z.Raw()...)
-		default:
+		case html.ErrorToken, html.StartTagToken, html.EndTagToken, html.SelfClosingTagToken, html.CommentToken, html.DoctypeToken:
 			return body
 		}
 	}

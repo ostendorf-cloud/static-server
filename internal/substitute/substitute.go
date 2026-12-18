@@ -411,6 +411,8 @@ func checkAttributes(data []byte) error {
 			if rest := quoted.ReplaceAll(raw, nil); token.HasPlaceholder(rest) {
 				return fmt.Errorf("a placeholder stands in the tag %q outside a quoted attribute value: put the value in quotes", abbreviate(raw))
 			}
+		case html.TextToken, html.EndTagToken, html.CommentToken, html.DoctypeToken:
+			// Only a start tag can hold a placeholder in an attribute.
 		}
 	}
 }
