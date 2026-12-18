@@ -1,0 +1,18 @@
+mode: site
+
+variables:
+  imprint_url: {type: url}
+  privacy_url: {type: url}
+
+# The documentation layer writes the origin of the site into these files and leaves out the base path.
+origin_with_base: [llms.txt, llms-full.txt, rss.xml]
+
+csp:
+  # The search runs SQLite as WebAssembly in the page.
+  wasm: true
+  # The theme writes style attributes.
+  style_attributes: true
+
+cache:
+  immutable: [_nuxt/]
+  revalidate: [_nuxt/builds/]
