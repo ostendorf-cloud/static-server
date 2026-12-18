@@ -96,7 +96,7 @@ type Summary struct {
 // and builds its policy, and generates the runtime configuration file. The
 // root must hold an index.html. It fails when a placeholder is left in a file.
 func NewApp(fsys fs.FS, s settings.Settings) (*App, error) {
-	v, err := buildView(fsys, s.WellKnown, s.Withheld)
+	v, err := buildView(fsys, s.WellKnown, s.Private, s.Withheld)
 	if err != nil {
 		return nil, fmt.Errorf("read the site directory: %w", err)
 	}
