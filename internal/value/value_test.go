@@ -41,6 +41,13 @@ func TestParse(t *testing.T) {
 		{"text with dollar", value.Text, "$x", "", true},
 		{"text with umlaut", value.Text, "Köln", "", true},
 		{"text too long", value.Text, strings.Repeat("a", 201), "", true},
+		{"text with equals sign", value.Text, "a=b", "", true},
+		{"url with a wildcard host", value.URL, "https://*", "", true},
+		{"url with a port out of range", value.URL, "https://example.com:99999", "", true},
+		{"url with port zero", value.URL, "https://example.com:0", "", true},
+		{"url with an empty port", value.URL, "https://example.com:", "", true},
+		{"url with an underscore host", value.URL, "https://a_b.example.com", "", true},
+		{"url with an IPv6 host", value.URL, "http://[::1]:8080/x", "http://[::1]:8080/x", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -95,5 +102,32 @@ func TestSplit(t *testing.T) {
 	origin, base := value.Split("https://example.com/app")
 	if origin != "https://example.com" || base != "/app" {
 		t.Errorf("Split = %q, %q", origin, base)
+	}
+}
+
+func TestParseSource(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		in       string
+		wildcard bool
+		want     string
+		fail     bool
+	}{
+		{"https://api.example.com", false, "https://api.example.com", false},
+		{"data:", false, "data:", false},
+		{"https://*", true, "", true},
+		{"https:", true, "", true},
+		{"*", true, "", true},
+		{"https://*.example.com", false, "", true},
+		{"https://*.example.com", true, "https://*.example.com", false},
+		{"https://*.com", true, "", true},
+		{"https://*.*.example.com", true, "", true},
+		{"https://api.example.com:99999", false, "", true},
+	}
+	for _, tt := range tests {
+		got, err := value.ParseSource(tt.in, tt.wildcard)
+		if (err != nil) != tt.fail || got != tt.want {
+			t.Errorf("ParseSource(%q, %v) = %q, %v; want %q, failure %v", tt.in, tt.wildcard, got, err, tt.want, tt.fail)
+		}
 	}
 }

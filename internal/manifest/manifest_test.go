@@ -35,7 +35,7 @@ headers:
   Permissions-Policy: geolocation=()
 well_known: [security.txt]
 cache:
-  immutable: [assets/]
+  immutable: [assets/, _nuxt/]
   revalidate: [assets/builds/]
 `
 
@@ -91,6 +91,23 @@ func TestParseRefuses(t *testing.T) {
 		{"cache prefix", "cache:\n  immutable: ['/a']\n", "path prefix"},
 		{"revalidate outside", "cache:\n  revalidate: [a/]\n", "not inside"},
 		{"origin with base path", "origin_with_base: [a/b.txt]\n", "root of the site"},
+		{"scheme-wide wildcard", "csp:\n  connect: ['https://*']\n", "never allowed"},
+		{"scheme only", "csp:\n  img: ['https:']\n", "must be an origin"},
+		{"wildcard host without the opt-in", "csp:\n  connect: ['https://*.example.com']\n", "allow_wildcard_hosts"},
+		{"wildcard host with a bare suffix", "csp:\n  allow_wildcard_hosts: true\n  connect: ['https://*.com']\n", "must be an origin"},
+		{"port out of range", "csp:\n  connect: ['https://api.example.com:99999']\n", "must be an origin"},
+		{"refresh header", "headers:\n  Refresh: '0; url=https://evil.example.com'\n", "owns this header"},
+		{"location header", "headers:\n  Location: https://example.com\n", "owns this header"},
+		{"wildcard cors origin", "headers:\n  Access-Control-Allow-Origin: '*'\n", "one origin"},
+		{"two cors origins", "headers:\n  Access-Control-Allow-Origin: 'https://a.example.com https://b.example.com'\n", "one origin"},
+		{"cors origin with a path", "headers:\n  Access-Control-Allow-Origin: 'https://a.example.com/x'\n", "one origin"},
+		{"quoted yes", "variables:\n  a: {type: text, required: \"yes\"}\n", "true or false"},
+		{"plain yes", "csp:\n  wasm: yes\n", "true or false"},
+		{"number as boolean", "robots:\n  noindex: 1\n", "true or false"},
+		{"capital true", "csp:\n  wasm: True\n", "true or false"},
+		{"limit too high", "limits:\n  max_connections: 1000000\n", "max_connections"},
+		{"limit floor too low", "limits:\n  response_timeout_floor: 1\n", "response_timeout_floor"},
+		{"limit rate negative", "limits:\n  min_rate: -1\n", "min_rate"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -118,5 +135,13 @@ func TestSourceReference(t *testing.T) {
 	}
 	if got := manifest.SourceReference("https://example.com"); got != "" {
 		t.Errorf("SourceReference = %q, want none", got)
+	}
+}
+
+func TestAllowedSources(t *testing.T) {
+	t.Parallel()
+	in := "csp:\n  allow_wildcard_hosts: true\n  connect: ['https://*.example.com', 'https://api.example.com:8443']\nheaders:\n  Access-Control-Allow-Origin: https://app.example.com\n"
+	if _, err := manifest.Parse(strings.NewReader(in)); err != nil {
+		t.Errorf("Parse: %v", err)
 	}
 }

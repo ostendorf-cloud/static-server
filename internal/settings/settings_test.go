@@ -195,3 +195,39 @@ func TestEnvironmentKeepsOnlyOurVariables(t *testing.T) {
 		t.Errorf("Environment (-want +got):\n%s", diff)
 	}
 }
+
+func TestMetricsAreBoundToLoopbackUnlessNamed(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		":9091": "127.0.0.1:9091", "9091": "127.0.0.1:9091", "0.0.0.0:9091": "0.0.0.0:9091", "10.1.2.3:9091": "10.1.2.3:9091",
+	} {
+		s, err := load(t, "", map[string]string{"METRICS_LISTEN_ADDR": in}, settings.Options{})
+		if err != nil || s.MetricsAddr != want {
+			t.Errorf("METRICS_LISTEN_ADDR=%q gives %q, %v; want %q", in, s.MetricsAddr, err, want)
+		}
+	}
+	if _, err := load(t, "", map[string]string{"METRICS_LISTEN_ADDR": ":3000"}, settings.Options{}); err == nil {
+		t.Error("the metrics port may share the port of the site on the loopback and the any address")
+	}
+	if _, err := load(t, "", map[string]string{"LISTEN_ADDR": "0.0.0.0:3000", "METRICS_LISTEN_ADDR": "127.0.0.1:3000"}, settings.Options{}); err == nil {
+		t.Error("a metrics port on the same port as the any address was accepted")
+	}
+}
+
+func TestHSTSAndLimitsHaveSafeDefaults(t *testing.T) {
+	t.Parallel()
+	s, err := load(t, "", nil, settings.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.HSTSIncludeSubdomains || s.MaxConnections != 1000 || s.ResponseFloor.Seconds() != 30 || s.MinRate != 32<<10 {
+		t.Errorf("defaults: %+v", s)
+	}
+	s, err = load(t, "hsts: {include_subdomains: false}\nlimits: {max_connections: 5, response_timeout_floor: 7, min_rate: 100}\n", nil, settings.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.HSTSIncludeSubdomains || s.MaxConnections != 5 || s.ResponseFloor.Seconds() != 7 || s.MinRate != 100<<10 {
+		t.Errorf("manifest values: %+v", s)
+	}
+}

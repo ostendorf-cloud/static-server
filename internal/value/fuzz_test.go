@@ -3,8 +3,11 @@
 package value_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"golang.org/x/net/html"
 
 	"github.com/ostendorf-cloud/static-server/internal/token"
 	"github.com/ostendorf-cloud/static-server/internal/value"
@@ -35,8 +38,23 @@ func FuzzParse(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if strings.ContainsAny(got, "<>\"'`\\&${};\r\n\t\x00%") {
-			t.Fatalf("%s accepted %q as %q, which holds a character that is code somewhere", typ, in, got)
+		// An accepted value is safe where it is used, judged by a parser and not by a list of
+		// characters: in a quoted attribute it stays one attribute, in a JSON string it needs no escape.
+		z := html.NewTokenizer(strings.NewReader(`<a title="` + got + `" id=z>text</a>`))
+		z.Next()
+		attrs := map[string]string{}
+		for {
+			key, val, more := z.TagAttr()
+			attrs[string(key)] = string(val)
+			if !more {
+				break
+			}
+		}
+		if len(attrs) != 2 || attrs["title"] != got || attrs["id"] != "z" {
+			t.Fatalf("%s accepted %q as %q, which breaks a quoted attribute: %v", typ, in, got, attrs)
+		}
+		if quoted, err := json.Marshal(got); err != nil || string(quoted) != `"`+got+`"` {
+			t.Fatalf("%s accepted %q as %q, which needs escaping in JSON: %s", typ, in, got, quoted)
 		}
 		if token.ContainsMarker(got) {
 			t.Fatalf("%s accepted %q as %q, which holds the marker", typ, in, got)

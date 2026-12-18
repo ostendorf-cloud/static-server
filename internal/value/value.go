@@ -7,8 +7,10 @@ package value
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -85,11 +87,53 @@ func parseAddress(s string, allowQuery bool) (*url.URL, error) {
 	}
 	u.Scheme = strings.ToLower(u.Scheme)
 	u.Host = strings.ToLower(u.Host)
+	if err := checkHost(u); err != nil {
+		return nil, err
+	}
 	// The normal form must hold no escape either: the parser writes one for a character it dislikes.
 	if err := plain(u.String(), maxURL); err != nil {
 		return nil, err
 	}
 	return u, nil
+}
+
+// hostPattern is a plain host name: labels of lower case letters, digits and dashes.
+var hostPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
+
+// checkHost accepts a host name, an IPv4 address or an IPv6 address, and a port from 1 to 65535.
+// A wildcard, an empty label and a port that is no number are refused.
+func checkHost(u *url.URL) error {
+	host := u.Hostname()
+	if net.ParseIP(host) == nil && !hostPattern.MatchString(host) {
+		return fmt.Errorf("%q has a host that is no plain host name or IP address", u.String())
+	}
+	if port := u.Port(); port != "" {
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return fmt.Errorf("%q has a port that is no number from 1 to 65535", u.String())
+		}
+	} else if strings.HasSuffix(u.Host, ":") {
+		return fmt.Errorf("%q has an empty port", u.String())
+	}
+	return nil
+}
+
+// ParseSource checks a source of the content security policy: an origin, data: or blob:. With
+// allowWildcard it also accepts one wildcard label in front of a host with at least two labels,
+// such as https://*.example.com. The scheme-wide forms (https://*, https:, *) are never accepted.
+func ParseSource(s string, allowWildcard bool) (string, error) {
+	if s == "data:" || s == "blob:" {
+		return s, nil
+	}
+	if allowWildcard {
+		if scheme, rest, ok := strings.Cut(s, "://*."); ok && strings.Contains(rest, ".") {
+			origin, err := ParseOrigin(scheme + "://" + rest)
+			if err != nil {
+				return "", err
+			}
+			return strings.Replace(origin, "://", "://*.", 1), nil
+		}
+	}
+	return ParseOrigin(s)
 }
 
 // ParseURL checks an absolute http or https address without user and
@@ -144,7 +188,7 @@ func ParsePath(s string) (string, error) {
 }
 
 // ParseText checks a short plain ASCII text. It allows letters, digits, spaces and
-// the characters - _ . , : @ / + ( ) ! ? # = ~ * so that the text is safe in
+// the characters - _ . , : @ / + ( ) ! ? # ~ * so that the text is safe in
 // an HTML attribute, in a script string and in JSON without escaping.
 func ParseText(s string) (string, error) {
 	if err := plain(s, maxText); err != nil {
@@ -152,8 +196,8 @@ func ParseText(s string) (string, error) {
 	}
 	for _, c := range s {
 		letter := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
-		if !letter && !strings.ContainsRune(" -_.,:@/+()!?#=~*", c) {
-			return "", fmt.Errorf("%q has the character %q: text may hold ASCII letters, digits, spaces and - _ . , : @ / + ( ) ! ? # = ~ *", s, c)
+		if !letter && !strings.ContainsRune(" -_.,:@/+()!?#~*", c) {
+			return "", fmt.Errorf("%q has the character %q: text may hold ASCII letters, digits, spaces and - _ . , : @ / + ( ) ! ? # ~ *", s, c)
 		}
 	}
 	return strings.TrimSpace(s), nil

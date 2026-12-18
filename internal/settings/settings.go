@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ostendorf-cloud/static-server/internal/manifest"
 	"github.com/ostendorf-cloud/static-server/internal/token"
@@ -71,6 +72,14 @@ type Settings struct {
 	Revalidate []string
 	// BehindTLSProxy tells the server that a proxy ends TLS in front of it.
 	BehindTLSProxy bool
+	// HSTSIncludeSubdomains adds includeSubDomains to Strict-Transport-Security.
+	HSTSIncludeSubdomains bool
+	// MaxConnections is the number of open connections of the site port.
+	MaxConnections int
+	// ResponseFloor is the shortest time a response may take, and MinRate the slowest rate in
+	// bytes per second that it is given time for.
+	ResponseFloor time.Duration
+	MinRate       int
 	// TLSCertFile and TLSKeyFile turn TLS on. Both are empty or both are set.
 	TLSCertFile string
 	TLSKeyFile  string
@@ -124,8 +133,9 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 	}
 	r.checkAddr("LISTEN_ADDR", s.ListenAddr)
 	if s.MetricsAddr != "" {
+		s.MetricsAddr = loopbackDefault(s.MetricsAddr)
 		r.checkAddr("METRICS_LISTEN_ADDR", s.MetricsAddr)
-		if s.MetricsAddr == s.ListenAddr {
+		if samePort(s.MetricsAddr, s.ListenAddr) {
 			r.fail("METRICS_LISTEN_ADDR", errors.New("must differ from LISTEN_ADDR"))
 		}
 	}
@@ -166,10 +176,14 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 	s.CSP = CSP{
 		Connect:         resolveSources(m.CSP.Connect, s.Values),
 		Img:             resolveSources(m.CSP.Img, s.Values),
-		WASM:            m.CSP.WASM,
-		StyleAttributes: m.CSP.StyleAttributes,
+		WASM:            bool(m.CSP.WASM),
+		StyleAttributes: bool(m.CSP.StyleAttributes),
 	}
-	s.NoIndex = r.boolean("NOINDEX", m.Robots.NoIndex)
+	s.NoIndex = r.boolean("NOINDEX", bool(m.Robots.NoIndex))
+	s.HSTSIncludeSubdomains = m.HSTS.IncludeSubdomains == nil || bool(*m.HSTS.IncludeSubdomains)
+	s.MaxConnections = orDefault(m.Limits.MaxConnections, manifest.DefaultMaxConnections)
+	s.ResponseFloor = time.Duration(orDefault(m.Limits.ResponseTimeoutFloor, manifest.DefaultResponseFloor)) * time.Second
+	s.MinRate = orDefault(m.Limits.MinRate, manifest.DefaultMinRate) << 10
 	for name, v := range m.Headers {
 		s.Headers[http.CanonicalHeaderKey(name)] = v
 	}
@@ -214,12 +228,42 @@ func ManifestPath(env map[string]string) (path string, explicit bool) {
 	return DefaultManifestPath, false
 }
 
+// samePort reports whether two listen addresses would take the same port on one interface.
+func samePort(a, b string) bool {
+	hostA, portA, errA := net.SplitHostPort(a)
+	hostB, portB, errB := net.SplitHostPort(b)
+	if errA != nil || errB != nil || portA != portB {
+		return false
+	}
+	unspecified := func(h string) bool { ip := net.ParseIP(h); return h == "" || (ip != nil && ip.IsUnspecified()) }
+	return hostA == hostB || unspecified(hostA) || unspecified(hostB)
+}
+
+func orDefault(v, fallback int) int {
+	if v == 0 {
+		return fallback
+	}
+	return v
+}
+
+// loopbackDefault binds an address that names only a port, such as :9091 or 9091, to the loopback
+// interface. The metrics have no sign-in, so the operator names any other interface on purpose.
+func loopbackDefault(addr string) string {
+	if strings.HasPrefix(addr, ":") {
+		return "127.0.0.1" + addr
+	}
+	if !strings.Contains(addr, ":") {
+		return "127.0.0.1:" + addr
+	}
+	return addr
+}
+
 func resolveSources(sources []string, values map[string]string) []string {
 	var out []string
 	for _, source := range sources {
 		name := manifest.SourceReference(source)
 		if name == "" {
-			if origin, err := value.ParseOrigin(source); err == nil {
+			if origin, err := value.ParseSource(source, true); err == nil {
 				out = append(out, origin)
 			} else {
 				out = append(out, source)
@@ -297,9 +341,9 @@ func (r *reader) values(m manifest.Manifest, s Settings, opts Options) map[strin
 			raw = v.Default
 		}
 		if raw == "" {
-			if v.Required && opts.Sample {
+			if bool(v.Required) && opts.Sample {
 				raw = sample(v.Type)
-			} else if v.Required {
+			} else if bool(v.Required) {
 				r.fail("VAR_"+key, errors.New("is required"))
 			}
 			values[name] = raw

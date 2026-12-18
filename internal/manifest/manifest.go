@@ -37,6 +37,19 @@ const (
 	AsURL  = "url"
 )
 
+// Bool is a boolean that accepts only the YAML values true and false. A quoted "yes", the word
+// yes and the number 1 are errors, so a setting never means something else than it says.
+type Bool bool
+
+// UnmarshalYAML reads a strict boolean.
+func (b *Bool) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind != yaml.ScalarNode || node.Tag != "!!bool" || (node.Value != "true" && node.Value != "false") {
+		return fmt.Errorf("line %d: must be true or false", node.Line)
+	}
+	*b = node.Value == "true"
+	return nil
+}
+
 // Manifest is the content of the manifest file.
 type Manifest struct {
 	// Mode is site or spa. The default is site.
@@ -61,12 +74,40 @@ type Manifest struct {
 	WellKnown []string `yaml:"well_known"`
 	// Cache sets which files are immutable.
 	Cache Cache `yaml:"cache"`
+	// HSTS sets Strict-Transport-Security.
+	HSTS HSTS `yaml:"hsts"`
+	// Limits bound the connections and the time of a response.
+	Limits Limits `yaml:"limits"`
 }
+
+// HSTS sets Strict-Transport-Security.
+type HSTS struct {
+	// IncludeSubdomains adds includeSubDomains. The default is true.
+	IncludeSubdomains *Bool `yaml:"include_subdomains"`
+}
+
+// Limits bound what a client can hold.
+type Limits struct {
+	// MaxConnections is the number of open connections. The default is 1000.
+	MaxConnections int `yaml:"max_connections"`
+	// ResponseTimeoutFloor is the shortest time in seconds a response may take. The default is 30.
+	ResponseTimeoutFloor int `yaml:"response_timeout_floor"`
+	// MinRate is the slowest rate in KiB per second that a response is given time for. The
+	// time of a response is its size divided by this rate, at least the floor. The default is 32.
+	MinRate int `yaml:"min_rate"`
+}
+
+// The defaults of the limits.
+const (
+	DefaultMaxConnections = 1000
+	DefaultResponseFloor  = 30
+	DefaultMinRate        = 32
+)
 
 // Variable declares one value an operator may set.
 type Variable struct {
 	Type     value.Type `yaml:"type"`
-	Required bool       `yaml:"required"`
+	Required Bool       `yaml:"required"`
 	Default  string     `yaml:"default"`
 }
 
@@ -95,15 +136,17 @@ type CSP struct {
 	// Img lists the sources of img-src besides 'self' and data:.
 	Img []string `yaml:"img"`
 	// WASM allows WebAssembly in script-src.
-	WASM bool `yaml:"wasm"`
+	WASM Bool `yaml:"wasm"`
 	// StyleAttributes allows the style attributes the pages hold, by hash.
-	StyleAttributes bool `yaml:"style_attributes"`
+	StyleAttributes Bool `yaml:"style_attributes"`
+	// AllowWildcardHosts allows one wildcard label in front of a host, such as https://*.example.com.
+	AllowWildcardHosts Bool `yaml:"allow_wildcard_hosts"`
 }
 
 // Robots sets the search engine headers.
 type Robots struct {
 	// NoIndex sends X-Robots-Tag: noindex, nofollow on every answer.
-	NoIndex bool `yaml:"noindex"`
+	NoIndex Bool `yaml:"noindex"`
 }
 
 // Cache sets the cache rules of files below path prefixes.
@@ -117,7 +160,7 @@ type Cache struct {
 var (
 	wellKnownPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 	rootFilePattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
-	prefixPattern    = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._~-]*/)+$`)
+	prefixPattern    = regexp.MustCompile(`^([A-Za-z0-9_][A-Za-z0-9._~-]*/)+$`)
 	suffixPattern    = regexp.MustCompile(`^(/[A-Za-z0-9][A-Za-z0-9._~-]*)+/?$`)
 	headerName       = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,63}$`)
 	reference        = regexp.MustCompile(`^\$\{([a-z][a-z0-9_]*)\}$`)
@@ -128,7 +171,7 @@ var protectedHeaders = []string{
 	"allow", "cache-control", "connection", "content-encoding", "content-length", "content-security-policy",
 	"content-type", "cross-origin-opener-policy", "etag", "keep-alive", "last-modified", "referrer-policy",
 	"set-cookie", "strict-transport-security", "transfer-encoding", "vary", "x-content-type-options",
-	"x-request-id", "x-robots-tag",
+	"x-request-id", "x-robots-tag", "refresh", "location",
 }
 
 const (
@@ -233,12 +276,15 @@ func (m Manifest) Validate() error {
 	}
 	m.validateSources(fail, "csp.connect", m.CSP.Connect)
 	m.validateSources(fail, "csp.img", m.CSP.Img)
+	m.validateLimits(fail)
 	for name, v := range m.Headers {
 		switch {
 		case !headerName.MatchString(name):
 			fail("headers.%s: not a header name", name)
 		case slices.Contains(protectedHeaders, strings.ToLower(name)):
 			fail("headers.%s: the server owns this header", name)
+		case strings.EqualFold(name, "Access-Control-Allow-Origin") && !singleOrigin(v):
+			fail("headers.%s: the value must be one origin like https://app.example.com, no wildcard", name)
 		case len(v) > maxHeader || strings.IndexFunc(v, func(c rune) bool { return c < 0x20 || c > 0x7e }) >= 0 || token.ContainsMarker(v):
 			fail("headers.%s: the value must be printable ASCII of at most %d bytes", name, maxHeader)
 		}
@@ -271,18 +317,33 @@ func (m Manifest) validateSources(fail func(string, ...any), key string, sources
 		fail("%s: at most %d entries", key, maxEntries)
 	}
 	for _, s := range sources {
-		if s == "data:" || s == "blob:" {
-			continue
-		}
 		if match := reference.FindStringSubmatch(s); match != nil {
 			if v, ok := m.Variables[match[1]]; !ok || v.Type != value.URL {
 				fail("%s: %q must name a variable of type url", key, s)
 			}
 			continue
 		}
-		if _, err := value.ParseOrigin(s); err != nil {
-			fail("%s: %q must be an origin, data:, blob: or a reference like ${name}", key, s)
+		if _, err := value.ParseSource(s, bool(m.CSP.AllowWildcardHosts)); err != nil {
+			fail("%s: %q must be an origin, data:, blob: or a reference like ${name}; a wildcard host needs csp.allow_wildcard_hosts and a scheme-wide wildcard is never allowed", key, s)
 		}
+	}
+}
+
+func singleOrigin(v string) bool {
+	origin, err := value.ParseOrigin(v)
+	return err == nil && origin == v
+}
+
+func (m Manifest) validateLimits(fail func(string, ...any)) {
+	l := m.Limits
+	if l.MaxConnections != 0 && (l.MaxConnections < 1 || l.MaxConnections > 100000) {
+		fail("limits.max_connections: must be from 1 to 100000")
+	}
+	if l.ResponseTimeoutFloor != 0 && (l.ResponseTimeoutFloor < 5 || l.ResponseTimeoutFloor > 3600) {
+		fail("limits.response_timeout_floor: must be from 5 to 3600 seconds")
+	}
+	if l.MinRate != 0 && (l.MinRate < 1 || l.MinRate > 1048576) {
+		fail("limits.min_rate: must be from 1 to 1048576 KiB per second")
 	}
 }
 
