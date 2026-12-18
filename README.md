@@ -9,7 +9,7 @@
 
 **A small, hardened server for static sites and single page apps, built to be the base of your site images**
 
-[![Licence](https://img.shields.io/badge/licence-Apache--2.0-00656e?style=flat-square&labelColor=24292f)](LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0-00656e?style=flat-square&labelColor=24292f)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/ostendorf-cloud/static-server/check.yaml?label=CI&style=flat-square&labelColor=24292f)](https://github.com/ostendorf-cloud/static-server/actions/workflows/check.yaml)
 [![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/ostendorf-cloud/static-server?label=OpenSSF%20Scorecard&style=flat-square&labelColor=24292f)](https://scorecard.dev/viewer/?uri=github.com/ostendorf-cloud/static-server)
 
@@ -49,6 +49,6 @@ RUN ["/static-server", "check"]
 
 The full guide is in [the documentation](docs/01.getting-started/2.first-site.md).
 
-## 📄 Licence
+## 📄 License
 
 [Apache License 2.0](LICENSE).
