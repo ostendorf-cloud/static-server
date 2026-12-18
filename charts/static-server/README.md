@@ -1,0 +1,82 @@
+# static-server chart
+
+The landing page and the documentation of static-server, served by static-server.
+
+The chart deploys the landing page and the documentation of static-server. Each is an image that starts from the static-server base image, so each runs read-only as user 65532 and needs no volume. Both are on by default and each can be turned off.
+
+Neither routing resource is created by default. Turn on `ingressEnabled` or `httpRouteEnabled` and give each component a host, with a path when the sites share a host. The public address of each site is a setting of the running image, so one image runs in every layout.
+
+```sh
+helm install static-server oci://ghcr.io/ostendorf-cloud/charts/static-server \
+  --version <version> --values values.yaml
+```
+
+## Values
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| docs.affinity | object | `{}` | Affinity. |
+| docs.behindTlsProxy | bool | `false` | A proxy ends TLS in front of the server. The server then sends `Strict-Transport-Security`. |
+| docs.enabled | bool | `true` | Deploy the documentation. |
+| docs.extraEnv | list | `[]` | Extra environment variables of the container, as a list of Kubernetes `env` entries. |
+| docs.imageDigest | string | `""` | Image digest, for example `sha256:...`. It wins over the tag. |
+| docs.imagePullPolicy | string | `"IfNotPresent"` | Image pull policy. |
+| docs.imageRepository | string | `"ghcr.io/ostendorf-cloud/static-server-docs"` | Image repository. |
+| docs.imageTag | string | `""` | Image tag. Empty means the `appVersion` of the chart. |
+| docs.ingressAnnotations | object | `{}` | Extra annotations of the Ingress of this component. |
+| docs.ingressHost | string | `""` | Host of the Ingress and the HTTPRoute. Empty means the component has no route. |
+| docs.ingressPath | string | `""` | Path prefix of the component on its host. Empty means the root of the host. The path must also be the path in `publicUrl`. |
+| docs.ingressTlsSecret | string | `""` | Name of the TLS Secret of the Ingress. A Secret of the type `kubernetes.io/tls`. |
+| docs.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error`. |
+| docs.metricsEnabled | bool | `false` | Turn on the Prometheus endpoint of the server, with a Service of its own. It has no sign-in: keep the Service off the public network. |
+| docs.nodeSelector | object | `{}` | Node selector. |
+| docs.podAnnotations | object | `{}` | Annotations of the pod. |
+| docs.podLabels | object | `{}` | Labels of the pod. |
+| docs.podSecurityContext | object | `{"fsGroup":65532,"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}}` | Security context of the pod. |
+| docs.publicUrl | string | `""` | Public address of the site with its path, without a trailing slash, for example `https://example.com/docs`. Canonical links, the sitemap and `robots.txt` carry it. Empty builds it from `ingressHost`, `ingressPath` and `ingressTlsSecret`, and without a host the image keeps its default. |
+| docs.replicaCount | int | `1` | Number of pods. |
+| docs.resources | object | `{}` | Resources of the container. Empty means none are set. For example `{requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}`. |
+| docs.securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}}` | Security context of the container: read-only root file system, no privilege escalation, no capabilities. |
+| docs.tlsSecretName | string | `""` | Name of a TLS Secret that the pod mounts, so the server itself speaks TLS 1.3. Empty means plain HTTP, for a proxy in front. |
+| docs.tolerations | list | `[]` | Tolerations. |
+| fullnameOverride | string | `""` | Override of the base name of the resources. |
+| httpRouteEnabled | bool | `false` | Create HTTPRoutes of the Gateway API for the components that have a host. |
+| httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoutes, as a list of `{name, namespace, sectionName}`. |
+| imagePullSecrets | list | `[]` | Secrets for pulling the images, as a list of `{name: secret}`. |
+| imprintUrl | string | `""` | Address of the imprint, hosted by you. Both sites link it in their footer. Empty means no link. |
+| ingressAnnotations | object | `{}` | Annotations of every Ingress. |
+| ingressClassName | string | `""` | Ingress class name. Empty means the default class of the cluster. |
+| ingressEnabled | bool | `false` | Create Ingresses for the components that have a host. |
+| landing.affinity | object | `{}` | Affinity. |
+| landing.behindTlsProxy | bool | `false` | A proxy ends TLS in front of the server. The server then sends `Strict-Transport-Security`. |
+| landing.docsUrl | string | `""` | Address of the documentation, for those links. Empty means the address of the enabled `docs` component, and no link when that is off. |
+| landing.enabled | bool | `true` | Deploy the landing page. |
+| landing.extraEnv | list | `[]` | Extra environment variables of the container, as a list of Kubernetes `env` entries. |
+| landing.imageDigest | string | `""` | Image digest, for example `sha256:...`. It wins over the tag. |
+| landing.imagePullPolicy | string | `"IfNotPresent"` | Image pull policy. |
+| landing.imageRepository | string | `"ghcr.io/ostendorf-cloud/static-server-landing"` | Image repository. |
+| landing.imageTag | string | `""` | Image tag. Empty means the `appVersion` of the chart. |
+| landing.ingressAnnotations | object | `{}` | Extra annotations of the Ingress of this component. |
+| landing.ingressHost | string | `""` | Host of the Ingress and the HTTPRoute. Empty means the component has no route. |
+| landing.ingressPath | string | `""` | Path prefix of the component on its host. Empty means the root of the host. The path must also be the path in `publicUrl`. |
+| landing.ingressTlsSecret | string | `""` | Name of the TLS Secret of the Ingress. A Secret of the type `kubernetes.io/tls`. |
+| landing.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error`. |
+| landing.metricsEnabled | bool | `false` | Turn on the Prometheus endpoint of the server, with a Service of its own. It has no sign-in: keep the Service off the public network. |
+| landing.nodeSelector | object | `{}` | Node selector. |
+| landing.podAnnotations | object | `{}` | Annotations of the pod. |
+| landing.podLabels | object | `{}` | Labels of the pod. |
+| landing.podSecurityContext | object | `{"fsGroup":65532,"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}}` | Security context of the pod. |
+| landing.publicUrl | string | `""` | Public address of the site with its path, without a trailing slash, for example `https://example.com/docs`. Canonical links, the sitemap and `robots.txt` carry it. Empty builds it from `ingressHost`, `ingressPath` and `ingressTlsSecret`, and without a host the image keeps its default. |
+| landing.replicaCount | int | `1` | Number of pods. |
+| landing.repositoryUrl | string | `"https://github.com/ostendorf-cloud/static-server"` | Address of the source repository. Empty removes the link. |
+| landing.resources | object | `{}` | Resources of the container. Empty means none are set. For example `{requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}`. |
+| landing.securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}}` | Security context of the container: read-only root file system, no privilege escalation, no capabilities. |
+| landing.showDocsLink | bool | `true` | Show the links to the documentation on the page. |
+| landing.tlsSecretName | string | `""` | Name of a TLS Secret that the pod mounts, so the server itself speaks TLS 1.3. Empty means plain HTTP, for a proxy in front. |
+| landing.tolerations | list | `[]` | Tolerations. |
+| nameOverride | string | `""` | Override of the chart name. |
+| networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for each component. |
+| networkPolicyIngressFrom | list | `[]` | `from` entries for the site port. Empty allows every source. |
+| networkPolicyMetricsFrom | list | `[]` | `from` entries for the metrics port. Empty allows every source. |
+| privacyUrl | string | `""` | Address of the privacy policy, hosted by you. Empty means no link. |
+| serviceType | string | `"ClusterIP"` | Type of the Services of the sites. |

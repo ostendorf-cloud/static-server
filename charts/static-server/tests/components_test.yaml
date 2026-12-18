@@ -1,0 +1,102 @@
+suite: components and defaults
+templates:
+  - deployment.yaml
+tests:
+  - it: deploys landing and docs by default
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-static-server-landing
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-static-server-docs
+        documentIndex: 1
+
+  - it: turns each component off on its own
+    set:
+      docs.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-static-server-landing
+
+  - it: has the hardened defaults
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 65532
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value: ["ALL"]
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: has both probes on the health endpoint
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /healthz
+      - isNull:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.scheme
+
+  - it: takes the image tag from the chart
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/ostendorf-cloud/static-server-landing:0.0.0
+        documentIndex: 0
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/ostendorf-cloud/static-server-docs:0.0.0
+        documentIndex: 1
+  - it: uses a digest when one is set
+    set:
+      landing.imageDigest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/ostendorf-cloud/static-server-landing@sha256:0000000000000000000000000000000000000000000000000000000000000000
+        documentIndex: 0
+
+  - it: rejects a digest that is no digest
+    set:
+      landing.imageDigest: latest
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a key the chart does not know
+    set:
+      landing.typo: x
+    asserts:
+      - failedTemplate: {}
+
+  - it: sets no resources by default
+    asserts:
+      - isNull:
+          path: spec.template.spec.containers[0].resources
+
+  - it: has no volume without TLS
+    asserts:
+      - isNull:
+          path: spec.template.spec.volumes

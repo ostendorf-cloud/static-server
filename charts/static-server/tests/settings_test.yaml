@@ -1,0 +1,189 @@
+suite: settings of the sites
+templates:
+  - deployment.yaml
+tests:
+  - it: sets the imprint and the privacy link always, also empty
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_IMPRINT_URL
+            value: ""
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_PRIVACY_URL
+            value: ""
+
+  - it: passes the legal links to both sites
+    set:
+      imprintUrl: https://example.com/imprint
+      privacyUrl: https://example.com/privacy
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_IMPRINT_URL
+            value: https://example.com/imprint
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_PRIVACY_URL
+            value: https://example.com/privacy
+        documentIndex: 1
+
+  - it: builds the public address from host and path, with https when a TLS secret is named
+    set:
+      docs.ingressHost: example.com
+      docs.ingressPath: /docs
+      docs.ingressTlsSecret: tls
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_PUBLIC_URL
+            value: https://example.com/docs
+        documentIndex: 1
+
+  - it: builds an http address without a TLS secret
+    set:
+      landing.ingressHost: example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_PUBLIC_URL
+            value: http://example.com
+        documentIndex: 0
+
+  - it: lets a public address win and drops a trailing slash
+    set:
+      landing.ingressHost: example.com
+      landing.publicUrl: https://static.example.org/
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_PUBLIC_URL
+            value: https://static.example.org
+        documentIndex: 0
+
+  - it: leaves the public address to the image without a host
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_PUBLIC_URL
+            value: ""
+        documentIndex: 0
+
+  - it: links the landing page to the documentation of the chart
+    set:
+      docs.ingressHost: docs.example.com
+      docs.ingressTlsSecret: tls
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_DOCS_URL
+            value: https://docs.example.com
+        documentIndex: 0
+
+  - it: leaves the documentation link empty when the docs are off
+    set:
+      docs.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_DOCS_URL
+            value: ""
+
+  - it: takes an own documentation address and lets the link be switched off
+    set:
+      landing.docsUrl: https://docs.example.org/
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_DOCS_URL
+            value: https://docs.example.org
+        documentIndex: 0
+  - it: removes the documentation link when asked
+    set:
+      landing.showDocsLink: false
+      landing.docsUrl: https://docs.example.org
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_DOCS_URL
+            value: ""
+        documentIndex: 0
+
+  - it: sets the repository link of the landing page and not of the docs
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_REPOSITORY_URL
+            value: https://github.com/ostendorf-cloud/static-server
+        documentIndex: 0
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_REPOSITORY_URL
+            value: https://github.com/ostendorf-cloud/static-server
+        documentIndex: 1
+
+  - it: turns metrics on with a port and a listen address
+    set:
+      landing.metricsEnabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_METRICS_LISTEN_ADDR
+            value: 0.0.0.0:9091
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: metrics
+            containerPort: 9091
+            protocol: TCP
+        documentIndex: 0
+      - notContains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: metrics
+            containerPort: 9091
+            protocol: TCP
+        documentIndex: 1
+
+  - it: mounts the TLS secret and probes over HTTPS
+    set:
+      docs.tlsSecretName: docs-tls
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_TLS_CERT_FILE
+            value: /tls/tls.crt
+        documentIndex: 1
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.scheme
+          value: HTTPS
+        documentIndex: 1
+      - equal:
+          path: spec.template.spec.volumes[0].secret.secretName
+          value: docs-tls
+        documentIndex: 1
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].readOnly
+          value: true
+        documentIndex: 1
+      - isNull:
+          path: spec.template.spec.volumes
+        documentIndex: 0

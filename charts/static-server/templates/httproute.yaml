@@ -1,0 +1,30 @@
+{{- if .Values.httpRouteEnabled }}
+{{- range $component := list "landing" "docs" }}
+{{- $values := index $.Values $component }}
+{{- if and $values.enabled $values.ingressHost }}
+{{- $ctx := dict "root" $ "component" $component }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "static-server.componentName" $ctx }}
+  labels:
+    {{- include "static-server.labels" $ctx | nindent 4 }}
+spec:
+  {{- with $.Values.httpRouteParentRefs }}
+  parentRefs:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  hostnames:
+    - {{ $values.ingressHost | quote }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: {{ include "static-server.rulePath" $values.ingressPath }}
+      backendRefs:
+        - name: {{ include "static-server.componentName" $ctx }}
+          port: 3000
+{{- end }}
+{{- end }}
+{{- end }}

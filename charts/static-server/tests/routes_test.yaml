@@ -1,0 +1,154 @@
+suite: ingress, httproute, service and network policy
+tests:
+  - it: creates no Ingress and no HTTPRoute by default
+    template: ingress.yaml
+    set:
+      landing.ingressHost: example.com
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: creates no HTTPRoute by default
+    template: httproute.yaml
+    set:
+      landing.ingressHost: example.com
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: creates an Ingress for each component with a host
+    template: ingress.yaml
+    values:
+      - ../ci/hosts-values.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.rules[0].host
+          value: example.com
+        documentIndex: 0
+      - equal:
+          path: spec.rules[0].host
+          value: docs.example.com
+        documentIndex: 1
+      - equal:
+          path: spec.tls[0].secretName
+          value: docs-tls
+        documentIndex: 1
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+        documentIndex: 0
+  - it: routes one host with paths
+    template: ingress.yaml
+    values:
+      - ../ci/one-host-values.yaml
+    asserts:
+      - equal:
+          path: spec.rules[0].http.paths[0].path
+          value: /
+        documentIndex: 0
+      - equal:
+          path: spec.rules[0].http.paths[0].path
+          value: /docs
+        documentIndex: 1
+      - equal:
+          path: spec.rules[0].http.paths[0].pathType
+          value: Prefix
+        documentIndex: 1
+  - it: leaves out a component without a host
+    template: ingress.yaml
+    set:
+      ingressEnabled: true
+      docs.ingressHost: docs.example.com
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-static-server-docs
+  - it: creates an HTTPRoute with the paths of the layout
+    template: httproute.yaml
+    values:
+      - ../ci/one-host-values.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.rules[0].matches[0].path.value
+          value: /docs
+        documentIndex: 1
+      - equal:
+          path: spec.parentRefs[0].name
+          value: gateway
+        documentIndex: 0
+      - equal:
+          path: spec.hostnames[0]
+          value: example.com
+        documentIndex: 0
+  - it: publishes the sites on port 3000 and the metrics on a Service of their own
+    template: service-metrics.yaml
+    values:
+      - ../ci/one-host-values.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.type
+          value: ClusterIP
+        documentIndex: 0
+      - equal:
+          path: spec.ports[0].port
+          value: 9091
+        documentIndex: 0
+  - it: creates no metrics Service by default
+    template: service-metrics.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: has a Service for each component
+    template: service.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.ports[0].targetPort
+          value: http
+        documentIndex: 0
+  - it: creates no network policy by default
+    template: networkpolicy.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: restricts ingress only, and opens the metrics port to the named sources
+    template: networkpolicy.yaml
+    values:
+      - ../ci/one-host-values.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress]
+        documentIndex: 0
+      - equal:
+          path: spec.ingress[1].ports[0].port
+          value: metrics
+        documentIndex: 0
+      - equal:
+          path: spec.ingress[1].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: monitoring
+        documentIndex: 0
+  - it: names every resource and labels it
+    template: serviceaccount.yaml
+    asserts:
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: landing
+        documentIndex: 0
+      - equal:
+          path: metadata.labels["app.kubernetes.io/managed-by"]
+          value: Helm
+        documentIndex: 0
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+        documentIndex: 0

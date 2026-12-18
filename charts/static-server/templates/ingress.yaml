@@ -1,0 +1,40 @@
+{{- if .Values.ingressEnabled }}
+{{- range $component := list "landing" "docs" }}
+{{- $values := index $.Values $component }}
+{{- if and $values.enabled $values.ingressHost }}
+{{- $ctx := dict "root" $ "component" $component }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "static-server.componentName" $ctx }}
+  labels:
+    {{- include "static-server.labels" $ctx | nindent 4 }}
+  {{- with merge (dict) $values.ingressAnnotations $.Values.ingressAnnotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $.Values.ingressClassName }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with $values.ingressTlsSecret }}
+  tls:
+    - hosts:
+        - {{ $values.ingressHost | quote }}
+      secretName: {{ . }}
+  {{- end }}
+  rules:
+    - host: {{ $values.ingressHost | quote }}
+      http:
+        paths:
+          - path: {{ include "static-server.rulePath" $values.ingressPath }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "static-server.componentName" $ctx }}
+                port:
+                  name: http
+{{- end }}
+{{- end }}
+{{- end }}

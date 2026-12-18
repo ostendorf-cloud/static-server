@@ -1,0 +1,24 @@
+{{- /* The metrics port has a Service of its own, so an operator who publishes the HTTP Service never publishes the metrics. */}}
+{{- range $component := list "landing" "docs" }}
+{{- $values := index $.Values $component }}
+{{- if and $values.enabled $values.metricsEnabled }}
+{{- $ctx := dict "root" $ "component" $component }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "static-server.componentName" (dict "root" $ "component" (printf "%s-metrics" $component)) }}
+  labels:
+    {{- include "static-server.labels" $ctx | nindent 4 }}
+    static-server.dev/role: metrics
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "static-server.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: metrics
+      port: 9091
+      targetPort: metrics
+      protocol: TCP
+{{- end }}
+{{- end }}

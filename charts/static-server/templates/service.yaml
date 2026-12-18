@@ -1,0 +1,21 @@
+{{- range $component := list "landing" "docs" }}
+{{- if (index $.Values $component).enabled }}
+{{- $ctx := dict "root" $ "component" $component }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "static-server.componentName" $ctx }}
+  labels:
+    {{- include "static-server.labels" $ctx | nindent 4 }}
+spec:
+  type: {{ $.Values.serviceType }}
+  selector:
+    {{- include "static-server.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+      protocol: TCP
+{{- end }}
+{{- end }}

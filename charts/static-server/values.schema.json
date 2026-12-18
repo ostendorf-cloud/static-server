@@ -1,0 +1,250 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "nameOverride": {
+      "type": "string"
+    },
+    "fullnameOverride": {
+      "type": "string"
+    },
+    "imagePullSecrets": {
+      "type": "array"
+    },
+    "serviceType": {
+      "enum": [
+        "ClusterIP",
+        "NodePort",
+        "LoadBalancer"
+      ]
+    },
+    "imprintUrl": {
+      "type": "string",
+      "pattern": "^$|^https?://\\S+$"
+    },
+    "privacyUrl": {
+      "type": "string",
+      "pattern": "^$|^https?://\\S+$"
+    },
+    "ingressEnabled": {
+      "type": "boolean"
+    },
+    "ingressClassName": {
+      "type": "string"
+    },
+    "ingressAnnotations": {
+      "type": "object"
+    },
+    "httpRouteEnabled": {
+      "type": "boolean"
+    },
+    "httpRouteParentRefs": {
+      "type": "array"
+    },
+    "networkPolicyEnabled": {
+      "type": "boolean"
+    },
+    "networkPolicyIngressFrom": {
+      "type": "array"
+    },
+    "networkPolicyMetricsFrom": {
+      "type": "array"
+    },
+    "landing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "replicaCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "imageRepository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "imageTag": {
+          "type": "string"
+        },
+        "imageDigest": {
+          "type": "string",
+          "pattern": "^$|^sha256:[0-9a-f]{64}$"
+        },
+        "imagePullPolicy": {
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        },
+        "publicUrl": {
+          "type": "string",
+          "pattern": "^$|^https?://[^/\\s?#]+(/[A-Za-z0-9][A-Za-z0-9._~-]*)*/?$"
+        },
+        "ingressHost": {
+          "type": "string"
+        },
+        "ingressPath": {
+          "type": "string",
+          "pattern": "^$|^(/[A-Za-z0-9][A-Za-z0-9._~-]*)+$"
+        },
+        "ingressTlsSecret": {
+          "type": "string"
+        },
+        "ingressAnnotations": {
+          "type": "object"
+        },
+        "tlsSecretName": {
+          "type": "string"
+        },
+        "behindTlsProxy": {
+          "type": "boolean"
+        },
+        "metricsEnabled": {
+          "type": "boolean"
+        },
+        "logLevel": {
+          "enum": [
+            "debug",
+            "info",
+            "warn",
+            "error"
+          ]
+        },
+        "resources": {
+          "type": "object"
+        },
+        "extraEnv": {
+          "type": "array"
+        },
+        "podAnnotations": {
+          "type": "object"
+        },
+        "podLabels": {
+          "type": "object"
+        },
+        "podSecurityContext": {
+          "type": "object"
+        },
+        "securityContext": {
+          "type": "object"
+        },
+        "nodeSelector": {
+          "type": "object"
+        },
+        "tolerations": {
+          "type": "array"
+        },
+        "affinity": {
+          "type": "object"
+        },
+        "showDocsLink": {
+          "type": "boolean"
+        },
+        "docsUrl": {
+          "type": "string",
+          "pattern": "^$|^https?://\\S+$"
+        },
+        "repositoryUrl": {
+          "type": "string",
+          "pattern": "^$|^https?://\\S+$"
+        }
+      }
+    },
+    "docs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "replicaCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "imageRepository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "imageTag": {
+          "type": "string"
+        },
+        "imageDigest": {
+          "type": "string",
+          "pattern": "^$|^sha256:[0-9a-f]{64}$"
+        },
+        "imagePullPolicy": {
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        },
+        "publicUrl": {
+          "type": "string",
+          "pattern": "^$|^https?://[^/\\s?#]+(/[A-Za-z0-9][A-Za-z0-9._~-]*)*/?$"
+        },
+        "ingressHost": {
+          "type": "string"
+        },
+        "ingressPath": {
+          "type": "string",
+          "pattern": "^$|^(/[A-Za-z0-9][A-Za-z0-9._~-]*)+$"
+        },
+        "ingressTlsSecret": {
+          "type": "string"
+        },
+        "ingressAnnotations": {
+          "type": "object"
+        },
+        "tlsSecretName": {
+          "type": "string"
+        },
+        "behindTlsProxy": {
+          "type": "boolean"
+        },
+        "metricsEnabled": {
+          "type": "boolean"
+        },
+        "logLevel": {
+          "enum": [
+            "debug",
+            "info",
+            "warn",
+            "error"
+          ]
+        },
+        "resources": {
+          "type": "object"
+        },
+        "extraEnv": {
+          "type": "array"
+        },
+        "podAnnotations": {
+          "type": "object"
+        },
+        "podLabels": {
+          "type": "object"
+        },
+        "podSecurityContext": {
+          "type": "object"
+        },
+        "securityContext": {
+          "type": "object"
+        },
+        "nodeSelector": {
+          "type": "object"
+        },
+        "tolerations": {
+          "type": "array"
+        },
+        "affinity": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

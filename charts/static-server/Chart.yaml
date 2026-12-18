@@ -1,0 +1,14 @@
+apiVersion: v2
+name: static-server
+description: The landing page and the documentation of static-server, served by static-server.
+type: application
+# The release sets version and appVersion to the release version.
+version: 0.0.0
+appVersion: "0.0.0"
+kubeVersion: ">=1.30.0-0"
+home: https://static-server.dev
+sources:
+  - https://github.com/ostendorf-cloud/static-server
+keywords:
+  - static-server
+  - static-site

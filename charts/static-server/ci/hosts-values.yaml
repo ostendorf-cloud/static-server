@@ -1,0 +1,15 @@
+# A host for each site. Both routing resources are on, with TLS secrets and a gateway.
+ingressEnabled: true
+ingressClassName: nginx
+httpRouteEnabled: true
+httpRouteParentRefs:
+  - name: gateway
+    namespace: infra
+imprintUrl: https://example.com/imprint
+privacyUrl: https://example.com/privacy
+landing:
+  ingressHost: example.com
+  ingressTlsSecret: example-tls
+docs:
+  ingressHost: docs.example.com
+  ingressTlsSecret: docs-tls

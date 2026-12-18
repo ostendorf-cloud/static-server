@@ -1,0 +1,137 @@
+{{- range $component := list "landing" "docs" }}
+{{- $values := index $.Values $component }}
+{{- if $values.enabled }}
+{{- $ctx := dict "root" $ "component" $component }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "static-server.componentName" $ctx }}
+  labels:
+    {{- include "static-server.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ $values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "static-server.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      {{- with $values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "static-server.labels" $ctx | nindent 8 }}
+        {{- with $values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "static-server.componentName" $ctx }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml $values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: {{ $component }}
+          image: {{ include "static-server.image" (dict "root" $ "values" $values) | quote }}
+          imagePullPolicy: {{ $values.imagePullPolicy }}
+          securityContext:
+            {{- toYaml $values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+            {{- if $values.metricsEnabled }}
+            - name: metrics
+              containerPort: 9091
+              protocol: TCP
+            {{- end }}
+          env:
+            - name: STATIC_SERVER_LISTEN_ADDR
+              value: ":3000"
+            {{- with include "static-server.publicUrl" $values }}
+            - name: STATIC_SERVER_PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- /* The variables are always set, also to an empty value: an empty value removes the link that the image has by default. */}}
+            - name: STATIC_SERVER_VAR_IMPRINT_URL
+              value: {{ $.Values.imprintUrl | quote }}
+            - name: STATIC_SERVER_VAR_PRIVACY_URL
+              value: {{ $.Values.privacyUrl | quote }}
+            {{- if eq $component "landing" }}
+            - name: STATIC_SERVER_VAR_DOCS_URL
+              value: {{ include "static-server.docsUrl" $ | quote }}
+            - name: STATIC_SERVER_VAR_REPOSITORY_URL
+              value: {{ $values.repositoryUrl | quote }}
+            {{- end }}
+            {{- if $values.metricsEnabled }}
+            - name: STATIC_SERVER_METRICS_LISTEN_ADDR
+              value: "0.0.0.0:9091"
+            {{- end }}
+            {{- if $values.tlsSecretName }}
+            - name: STATIC_SERVER_TLS_CERT_FILE
+              value: /tls/tls.crt
+            - name: STATIC_SERVER_TLS_KEY_FILE
+              value: /tls/tls.key
+            {{- end }}
+            - name: STATIC_SERVER_BEHIND_TLS_PROXY
+              value: {{ $values.behindTlsProxy | quote }}
+            - name: STATIC_SERVER_LOG_LEVEL
+              value: {{ $values.logLevel | quote }}
+            {{- with $values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+              {{- if $values.tlsSecretName }}
+              scheme: HTTPS
+              {{- end }}
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+              {{- if $values.tlsSecretName }}
+              scheme: HTTPS
+              {{- end }}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- with $values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if $values.tlsSecretName }}
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+          {{- end }}
+      {{- if $values.tlsSecretName }}
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ $values.tlsSecretName }}
+            defaultMode: 0440
+      {{- end }}
+      {{- with $values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- end }}

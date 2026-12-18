@@ -1,0 +1,167 @@
+# -- Override of the chart name.
+nameOverride: ""
+# -- Override of the base name of the resources.
+fullnameOverride: ""
+# -- Secrets for pulling the images, as a list of `{name: secret}`.
+imagePullSecrets: []
+# -- Type of the Services of the sites.
+serviceType: ClusterIP
+
+# -- Address of the imprint, hosted by you. Both sites link it in their footer. Empty means no link.
+imprintUrl: ""
+# -- Address of the privacy policy, hosted by you. Empty means no link.
+privacyUrl: ""
+
+# -- Create Ingresses for the components that have a host.
+ingressEnabled: false
+# -- Ingress class name. Empty means the default class of the cluster.
+ingressClassName: ""
+# -- Annotations of every Ingress.
+ingressAnnotations: {}
+# -- Create HTTPRoutes of the Gateway API for the components that have a host.
+httpRouteEnabled: false
+# -- Parent references of the HTTPRoutes, as a list of `{name, namespace, sectionName}`.
+httpRouteParentRefs: []
+
+# -- Create a NetworkPolicy for each component.
+networkPolicyEnabled: false
+# -- `from` entries for the site port. Empty allows every source.
+networkPolicyIngressFrom: []
+# -- `from` entries for the metrics port. Empty allows every source.
+networkPolicyMetricsFrom: []
+
+landing:
+  # -- Deploy the landing page.
+  enabled: true
+  # -- Number of pods.
+  replicaCount: 1
+  # -- Image repository.
+  imageRepository: "ghcr.io/ostendorf-cloud/static-server-landing"
+  # -- Image tag. Empty means the `appVersion` of the chart.
+  imageTag: ""
+  # -- Image digest, for example `sha256:...`. It wins over the tag.
+  imageDigest: ""
+  # -- Image pull policy.
+  imagePullPolicy: IfNotPresent
+  # -- Public address of the site with its path, without a trailing slash, for example `https://example.com/docs`. Canonical links, the sitemap and `robots.txt` carry it. Empty builds it from `ingressHost`, `ingressPath` and `ingressTlsSecret`, and without a host the image keeps its default.
+  publicUrl: ""
+  # -- Host of the Ingress and the HTTPRoute. Empty means the component has no route.
+  ingressHost: ""
+  # -- Path prefix of the component on its host. Empty means the root of the host. The path must also be the path in `publicUrl`.
+  ingressPath: ""
+  # -- Name of the TLS Secret of the Ingress. A Secret of the type `kubernetes.io/tls`.
+  ingressTlsSecret: ""
+  # -- Extra annotations of the Ingress of this component.
+  ingressAnnotations: {}
+  # -- Name of a TLS Secret that the pod mounts, so the server itself speaks TLS 1.3. Empty means plain HTTP, for a proxy in front.
+  tlsSecretName: ""
+  # -- A proxy ends TLS in front of the server. The server then sends `Strict-Transport-Security`.
+  behindTlsProxy: false
+  # -- Turn on the Prometheus endpoint of the server, with a Service of its own. It has no sign-in: keep the Service off the public network.
+  metricsEnabled: false
+  # -- Log level: `debug`, `info`, `warn` or `error`.
+  logLevel: info
+  # -- Show the links to the documentation on the page.
+  showDocsLink: true
+  # -- Address of the documentation, for those links. Empty means the address of the enabled `docs` component, and no link when that is off.
+  docsUrl: ""
+  # -- Address of the source repository. Empty removes the link.
+  repositoryUrl: "https://github.com/ostendorf-cloud/static-server"
+  # -- Resources of the container. Empty means none are set. For example `{requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}`.
+  resources: {}
+  # -- Extra environment variables of the container, as a list of Kubernetes `env` entries.
+  extraEnv: []
+  # -- Annotations of the pod.
+  podAnnotations: {}
+  # -- Labels of the pod.
+  podLabels: {}
+  # -- Security context of the pod.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Security context of the container: read-only root file system, no privilege escalation, no capabilities.
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Node selector.
+  nodeSelector: {}
+  # -- Tolerations.
+  tolerations: []
+  # -- Affinity.
+  affinity: {}
+
+docs:
+  # -- Deploy the documentation.
+  enabled: true
+  # -- Number of pods.
+  replicaCount: 1
+  # -- Image repository.
+  imageRepository: "ghcr.io/ostendorf-cloud/static-server-docs"
+  # -- Image tag. Empty means the `appVersion` of the chart.
+  imageTag: ""
+  # -- Image digest, for example `sha256:...`. It wins over the tag.
+  imageDigest: ""
+  # -- Image pull policy.
+  imagePullPolicy: IfNotPresent
+  # -- Public address of the site with its path, without a trailing slash, for example `https://example.com/docs`. Canonical links, the sitemap and `robots.txt` carry it. Empty builds it from `ingressHost`, `ingressPath` and `ingressTlsSecret`, and without a host the image keeps its default.
+  publicUrl: ""
+  # -- Host of the Ingress and the HTTPRoute. Empty means the component has no route.
+  ingressHost: ""
+  # -- Path prefix of the component on its host. Empty means the root of the host. The path must also be the path in `publicUrl`.
+  ingressPath: ""
+  # -- Name of the TLS Secret of the Ingress. A Secret of the type `kubernetes.io/tls`.
+  ingressTlsSecret: ""
+  # -- Extra annotations of the Ingress of this component.
+  ingressAnnotations: {}
+  # -- Name of a TLS Secret that the pod mounts, so the server itself speaks TLS 1.3. Empty means plain HTTP, for a proxy in front.
+  tlsSecretName: ""
+  # -- A proxy ends TLS in front of the server. The server then sends `Strict-Transport-Security`.
+  behindTlsProxy: false
+  # -- Turn on the Prometheus endpoint of the server, with a Service of its own. It has no sign-in: keep the Service off the public network.
+  metricsEnabled: false
+  # -- Log level: `debug`, `info`, `warn` or `error`.
+  logLevel: info
+  # -- Resources of the container. Empty means none are set. For example `{requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}`.
+  resources: {}
+  # -- Extra environment variables of the container, as a list of Kubernetes `env` entries.
+  extraEnv: []
+  # -- Annotations of the pod.
+  podAnnotations: {}
+  # -- Labels of the pod.
+  podLabels: {}
+  # -- Security context of the pod.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Security context of the container: read-only root file system, no privilege escalation, no capabilities.
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Node selector.
+  nodeSelector: {}
+  # -- Tolerations.
+  tolerations: []
+  # -- Affinity.
+  affinity: {}

@@ -1,0 +1,18 @@
+static-server is installed: {{ include "static-server.enabled" . | replace "," ", " }}.
+{{- if not (or .Values.ingressEnabled .Values.httpRouteEnabled) }}
+
+No Ingress and no HTTPRoute were created. To reach a site from your machine:
+
+{{- range $component := list "landing" "docs" }}
+{{- if (index $.Values $component).enabled }}
+  kubectl --namespace {{ $.Release.Namespace }} port-forward service/{{ include "static-server.componentName" (dict "root" $ "component" $component) }} 8080:3000
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range $component := list "landing" "docs" }}
+{{- $values := index $.Values $component }}
+{{- if and $values.enabled (not (include "static-server.publicUrl" $values)) }}
+
+{{ $component }}: no public address is set. Set {{ $component }}.publicUrl or {{ $component }}.ingressHost, or the pages carry the default address of the image.
+{{- end }}
+{{- end }}

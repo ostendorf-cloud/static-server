@@ -1,0 +1,2 @@
+# Both sites with the defaults of the chart. No Ingress and no HTTPRoute.
+imprintUrl: ""

@@ -1,0 +1,83 @@
+{{/* The chart name. */}}
+{{- define "static-server.name" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{/* The base of every resource name. */}}
+{{- define "static-server.fullname" -}}
+{{- if .Values.fullnameOverride }}
+{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- $name := default .Chart.Name .Values.nameOverride }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/* The name of a component resource. Argument: dict "root" . "component" "landing" */}}
+{{- define "static-server.componentName" -}}
+{{- printf "%s-%s" (include "static-server.fullname" .root) .component | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "static-server.chart" -}}
+{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{/* Argument: dict "root" . "component" "landing" */}}
+{{- define "static-server.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "static-server.name" .root }}
+app.kubernetes.io/instance: {{ .root.Release.Name }}
+app.kubernetes.io/component: {{ .component }}
+{{- end }}
+
+{{- define "static-server.labels" -}}
+helm.sh/chart: {{ include "static-server.chart" .root }}
+{{ include "static-server.selectorLabels" . }}
+app.kubernetes.io/version: {{ .root.Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .root.Release.Service }}
+{{- end }}
+
+{{/* The names of the enabled components, separated by commas. */}}
+{{- define "static-server.enabled" -}}
+{{- $enabled := list }}
+{{- range $name := list "landing" "docs" }}
+{{- if (index $.Values $name).enabled }}{{ $enabled = append $enabled $name }}{{ end }}
+{{- end }}
+{{- join "," $enabled -}}
+{{- end }}
+
+{{/* The image reference. A digest wins over a tag. The tag defaults to appVersion. Argument: dict "root" . "values" <component values> */}}
+{{- define "static-server.image" -}}
+{{- if .values.imageDigest -}}
+{{- printf "%s@%s" .values.imageRepository .values.imageDigest -}}
+{{- else -}}
+{{- printf "%s:%s" .values.imageRepository (default .root.Chart.AppVersion .values.imageTag) -}}
+{{- end -}}
+{{- end }}
+
+{{/* The public address of a component: the value, or built from host, path and TLS secret, or empty. */}}
+{{- define "static-server.publicUrl" -}}
+{{- if .publicUrl -}}
+{{- trimSuffix "/" .publicUrl -}}
+{{- else if .ingressHost -}}
+{{- printf "%s://%s%s" (ternary "https" "http" (ne (default "" .ingressTlsSecret) "")) .ingressHost (trimSuffix "/" (default "" .ingressPath)) -}}
+{{- end -}}
+{{- end }}
+
+{{/* The path of a routing rule: the path, or / at the root of a host. */}}
+{{- define "static-server.rulePath" -}}
+{{- if . -}}{{ . }}{{- else -}}/{{- end -}}
+{{- end }}
+
+{{/* The address of the documentation for the landing page: the value, or the enabled docs component, or empty. */}}
+{{- define "static-server.docsUrl" -}}
+{{- if not .Values.landing.showDocsLink -}}
+{{- else if .Values.landing.docsUrl -}}
+{{- trimSuffix "/" .Values.landing.docsUrl -}}
+{{- else if .Values.docs.enabled -}}
+{{- include "static-server.publicUrl" .Values.docs -}}
+{{- end -}}
+{{- end }}

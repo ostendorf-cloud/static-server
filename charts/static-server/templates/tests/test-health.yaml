@@ -1,0 +1,40 @@
+{{- /* The health command of each image calls /healthz at the address it listens on. Pointed at the Service it checks the Service. */}}
+{{- $ctx := dict "root" . "component" "test" }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "static-server.componentName" $ctx }}
+  labels:
+    {{- include "static-server.labels" $ctx | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  # A Service takes a moment to route to a new pod, so a failed check runs again.
+  restartPolicy: OnFailure
+  automountServiceAccountToken: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    {{- toYaml .Values.landing.podSecurityContext | nindent 4 }}
+  containers:
+    {{- range $component := list "landing" "docs" }}
+    {{- $values := index $.Values $component }}
+    {{- if $values.enabled }}
+    - name: {{ $component }}
+      image: {{ include "static-server.image" (dict "root" $ "values" $values) | quote }}
+      imagePullPolicy: {{ $values.imagePullPolicy }}
+      args: ["healthcheck"]
+      securityContext:
+        {{- toYaml $values.securityContext | nindent 8 }}
+      env:
+        - name: STATIC_SERVER_LISTEN_ADDR
+          value: {{ printf "%s:3000" (include "static-server.componentName" (dict "root" $ "component" $component)) | quote }}
+        {{- if $values.tlsSecretName }}
+        - name: STATIC_SERVER_TLS_CERT_FILE
+          value: /tls/tls.crt
+        {{- end }}
+    {{- end }}
+    {{- end }}

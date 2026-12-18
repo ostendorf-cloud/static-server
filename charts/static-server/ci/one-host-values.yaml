@@ -1,0 +1,22 @@
+# One host with paths: the landing page at the root and the documentation at /docs. Both
+# routing resources are on, metrics and the network policy are on.
+ingressEnabled: true
+ingressClassName: nginx
+httpRouteEnabled: true
+httpRouteParentRefs:
+  - name: gateway
+    namespace: infra
+networkPolicyEnabled: true
+networkPolicyMetricsFrom:
+  - namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: monitoring
+landing:
+  ingressHost: example.com
+  ingressTlsSecret: example-tls
+  metricsEnabled: true
+docs:
+  ingressHost: example.com
+  ingressPath: /docs
+  ingressTlsSecret: example-tls
+  metricsEnabled: true
