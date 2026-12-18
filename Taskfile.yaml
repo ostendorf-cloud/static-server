@@ -42,6 +42,12 @@ tasks:
       - check:scripts-lint
       - check:scripts-test
       - check:seo
+      - check:spelling
+
+  check:spelling:
+    desc: English text uses American spelling. A line marked spelling-ok with a reason is exempt
+    cmds:
+      - python scripts/check_spelling.py
 
   check:chart-docs:
     desc: Fails when the README of the chart is not the one helm-docs writes

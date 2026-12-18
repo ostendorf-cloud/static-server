@@ -16,7 +16,7 @@ import { ogHeight, ogName, ogWidth } from '../shared/og.ts'
 const outDir = fileURLToPath(new URL('../public/og', import.meta.url))
 const localeDir = fileURLToPath(new URL('../i18n/locales', import.meta.url))
 
-// The colours of the light theme of the page. This script is the only place besides the token file.
+// The colors of the light theme of the page. This script is the only place besides the token file.
 const background = '#ffffff'
 const foreground = '#1d2024'
 const accent = '#00656e'

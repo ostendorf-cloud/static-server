@@ -45,7 +45,7 @@ for (const locale of locales) {
   })
 }
 
-test('the colour mode control switches to dark and keeps the choice', async ({ page }) => {
+test('the color mode control switches to dark and keeps the choice', async ({ page }) => {
   await page.goto('/en-US')
   // The page is prerendered, so a click before the page has loaded opens nothing: try again until it does.
   await expect(async () => {
