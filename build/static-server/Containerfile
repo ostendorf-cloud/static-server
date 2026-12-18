@@ -1,0 +1,41 @@
+# The Go version matches mise.toml.
+FROM golang:1.27.5-alpine3.25@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS build
+
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+
+COPY cmd ./cmd
+COPY internal ./internal
+ARG VERSION=dev
+ARG REVISION=unknown
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath \
+    -ldflags="-s -w -X main.version=${VERSION} -X main.revision=${REVISION}" \
+    -o /out/static-server ./cmd/static-server
+
+# No CA certificates and no time zone data: the server makes no outbound call and keeps no local time.
+FROM scratch
+
+ARG VERSION=dev
+ARG REVISION=unknown
+
+LABEL org.opencontainers.image.title="static-server" \
+      org.opencontainers.image.description="A small, hardened server for static sites and single page apps" \
+      org.opencontainers.image.source="https://github.com/ostendorf-cloud/static-server" \
+      org.opencontainers.image.url="https://static-server.dev" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}"
+
+COPY --from=build /out/static-server /static-server
+
+# A site image builds on this image: it copies its files to /public and its manifest to /static-server.yaml.
+ENV STATIC_SERVER_DIR=/public \
+    STATIC_SERVER_MANIFEST=/static-server.yaml \
+    STATIC_SERVER_LISTEN_ADDR=:3000
+
+USER 65532:65532
+EXPOSE 3000
+ENTRYPOINT ["/static-server"]
+CMD ["serve"]

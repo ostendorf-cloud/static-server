@@ -1,0 +1,12 @@
+# A prerendered site on the base image. The site was built once with placeholders.
+ARG BASE=localhost/static-server:dev
+FROM ${BASE}
+
+COPY public /public
+COPY static-server.yaml /static-server.yaml
+
+# The default makes a plain run show the public address. Set the variable to change it.
+ENV STATIC_SERVER_PUBLIC_URL=https://example.com
+
+# Fail the build when the manifest or a file is wrong.
+RUN ["/static-server", "check"]

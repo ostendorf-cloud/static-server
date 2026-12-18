@@ -1,0 +1,9 @@
+# A single page app on the base image. The API address is a setting of the running container.
+ARG BASE=localhost/static-server:dev
+FROM ${BASE}
+
+COPY public /public
+COPY static-server.yaml /static-server.yaml
+
+# Fail the build when the manifest or a file is wrong. A required value that is not set gets a sample.
+RUN ["/static-server", "check"]

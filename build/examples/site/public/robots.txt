@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Sitemap: https://__ss_origin__.invalid/__ss_base__/sitemap.xml
+Sitemap: https://__ss_docs_sitemap__.invalid

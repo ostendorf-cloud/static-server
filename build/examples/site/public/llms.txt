@@ -1,0 +1,3 @@
+# Example site
+
+- [Start page](https://__ss_origin__.invalid/guide/)

@@ -1,0 +1,21 @@
+mode: spa
+
+variables:
+  api_url: {type: url, required: true}
+  imprint_url: {type: url}
+
+# The app loads /config.json before it starts.
+runtime_config:
+  path: /config.json
+  variables: [api_url, imprint_url]
+
+# The app may call its API, and nothing else.
+csp:
+  connect: ["${api_url}"]
+
+# A web app behind a sign-in is not for search engines.
+robots:
+  noindex: true
+
+cache:
+  immutable: [assets/]
