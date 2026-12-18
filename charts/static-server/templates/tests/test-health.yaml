@@ -1,14 +1,17 @@
 {{- /*
-One test pod for each enabled component. The pod runs the server of the component with the settings
-of its Deployment as a sidecar, and a container that calls its health check. The health command only
-ever calls the loopback address, so it cannot check a Service by name. It checks that the image starts
-with the settings of the chart and answers its health endpoint. A sidecar ends with the pod when the
-check container is done, so the pod finishes.
+One test pod for each enabled component. It requests the Service of the component with curl, so a
+Service that points nowhere fails the test. It asks for the health path and for the start page below
+the base path, and expects the status 200 and the security headers on both. With TLS it checks the
+certificate of the secret against the server name. The image of the test is a value of the chart.
 */}}
 {{- range $component := list "landing" "docs" }}
 {{- $values := index $.Values $component }}
 {{- if $values.enabled }}
 {{- $ctx := dict "root" $ "component" (printf "test-%s" $component) }}
+{{- $service := include "static-server.componentName" (dict "root" $ "component" $component) }}
+{{- $tls := ne (default "" $values.tlsSecretName) "" }}
+{{- $name := ternary (default (default $service $values.ingressHost) $values.tlsServerName) $service $tls }}
+{{- $base := include "static-server.basePath" $values }}
 ---
 apiVersion: v1
 kind: Pod
@@ -16,6 +19,7 @@ metadata:
   name: {{ include "static-server.componentName" $ctx }}
   labels:
     {{- include "static-server.labels" $ctx | nindent 4 }}
+    static-server-role: test
   annotations:
     "helm.sh/hook": test
     "helm.sh/hook-delete-policy": before-hook-creation
@@ -30,52 +34,43 @@ spec:
   securityContext:
     {{- . | nindent 4 }}
   {{- end }}
-  initContainers:
-    - name: server
-      restartPolicy: Always
-      image: {{ include "static-server.image" (dict "root" $ "values" $values) | quote }}
-      imagePullPolicy: {{ $values.imagePullPolicy }}
+  containers:
+    - name: check
+      image: {{ include "static-server.testImage" $.Values.testImage | quote }}
+      imagePullPolicy: IfNotPresent
       {{- with include "static-server.securityContext" $values }}
       securityContext:
         {{- . | nindent 8 }}
       {{- end }}
-      ports:
-        - name: http
-          containerPort: 3000
-      env:
-        {{- include "static-server.containerEnv" (dict "root" $ "component" $component "values" $values) | nindent 8 }}
-      startupProbe:
-        httpGet:
-          path: /healthz
-          port: http
-          {{- if $values.tlsSecretName }}
-          scheme: HTTPS
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          base={{ printf "%s://%s:3000" (ternary "https" "http" $tls) $name | quote }}
+          options="--silent --show-error --max-time 10 --output /dev/null --dump-header -"
+          {{- if $tls }}
+          options="$options --cacert /tls/tls.crt --connect-to {{ $name }}:3000:{{ $service }}:3000"
           {{- end }}
-        periodSeconds: 1
-        failureThreshold: 60
-      {{- if $values.tlsSecretName }}
+          # The Service takes a moment to route to the pod.
+          curl $options --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors "$base/healthz" > /dev/null
+          for path in /healthz {{ printf "%s/" $base | quote }}; do
+            headers=$(curl $options "$base$path")
+            status=$(echo "$headers" | head -n 1)
+            case "$status" in
+              *" 200"*) ;;
+              *) echo "GET $path: $status"; exit 1 ;;
+            esac
+            for header in content-security-policy x-content-type-options referrer-policy cross-origin-opener-policy; do
+              echo "$headers" | grep -qi "^$header:" || { echo "GET $path: the header $header is missing"; exit 1; }
+            done
+            echo "GET $path: $status"
+          done
+      {{- if $tls }}
       volumeMounts:
         - name: tls
           mountPath: /tls
           readOnly: true
       {{- end }}
-  containers:
-    - name: check
-      image: {{ include "static-server.image" (dict "root" $ "values" $values) | quote }}
-      imagePullPolicy: {{ $values.imagePullPolicy }}
-      args: ["healthcheck"]
-      {{- with include "static-server.securityContext" $values }}
-      securityContext:
-        {{- . | nindent 8 }}
-      {{- end }}
-      env:
-        - name: STATIC_SERVER_LISTEN_ADDR
-          value: "127.0.0.1:3000"
-        {{- if $values.tlsSecretName }}
-        - name: STATIC_SERVER_TLS_CERT_FILE
-          value: /tls/tls.crt
-        {{- end }}
-  {{- if $values.tlsSecretName }}
+  {{- if $tls }}
   volumes:
     - name: tls
       secret:

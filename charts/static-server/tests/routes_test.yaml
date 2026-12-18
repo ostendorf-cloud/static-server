@@ -160,7 +160,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.ingress
-          count: 1
+          count: 2
         documentIndex: 0
       - notContains:
           path: spec.ingress
@@ -180,9 +180,29 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.ingress
-          count: 2
+          count: 3
         documentIndex: 0
       - equal:
           path: spec.ingress[1].from[0].ipBlock.cidr
           value: 10.0.0.0/8
         documentIndex: 0
+  - it: lets the test pods through to the site port, also with sources set for the site port
+    template: networkpolicy.yaml
+    set:
+      networkPolicyEnabled: true
+      networkPolicyIngressFrom:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+    asserts:
+      - equal:
+          path: spec.ingress[1].ports[0].port
+          value: http
+        documentIndex: 0
+      - equal:
+          path: spec.ingress[1].from[0].podSelector.matchLabels["static-server-role"]
+          value: test
+        documentIndex: 0
+      - equal:
+          path: spec.ingress[1].from[0].podSelector.matchLabels["app.kubernetes.io/instance"]
+          value: RELEASE-NAME
+        documentIndex: 1

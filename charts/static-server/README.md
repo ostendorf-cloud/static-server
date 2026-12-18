@@ -39,6 +39,7 @@ helm install static-server oci://ghcr.io/ostendorf-cloud/charts/static-server \
 | docs.resources | object | `{}` | Resources of the container. Empty means none are set. For example `{requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}`. |
 | docs.securityContext | object | `{}` | Security context of the container. It applies only when `hardeningEnabled` is `false`. |
 | docs.tlsSecretName | string | `""` | Name of a TLS Secret that the pod mounts, so the server itself speaks TLS 1.3. Empty means plain HTTP, for a proxy in front. |
+| docs.tlsServerName | string | `""` | Name in the certificate of `tlsSecretName`, for `helm test`. The test pod requests the Service by its own name and checks the certificate against this name. Empty means `ingressHost`, and without a host the name of the Service. |
 | docs.tolerations | list | `[]` | Tolerations. |
 | fullnameOverride | string | `""` | Override of the base name of the resources. |
 | httpRouteEnabled | bool | `false` | Create HTTPRoutes of the Gateway API for the components that have a host. |
@@ -75,6 +76,7 @@ helm install static-server oci://ghcr.io/ostendorf-cloud/charts/static-server \
 | landing.securityContext | object | `{}` | Security context of the container. It applies only when `hardeningEnabled` is `false`. |
 | landing.showDocsLink | bool | `true` | Show the links to the documentation on the page. |
 | landing.tlsSecretName | string | `""` | Name of a TLS Secret that the pod mounts, so the server itself speaks TLS 1.3. Empty means plain HTTP, for a proxy in front. |
+| landing.tlsServerName | string | `""` | Name in the certificate of `tlsSecretName`, for `helm test`. The test pod requests the Service by its own name and checks the certificate against this name. Empty means `ingressHost`, and without a host the name of the Service. |
 | landing.tolerations | list | `[]` | Tolerations. |
 | nameOverride | string | `""` | Override of the chart name. |
 | networkPolicyEnabled | bool | `false` | Create a NetworkPolicy for each component. |
@@ -82,3 +84,6 @@ helm install static-server oci://ghcr.io/ostendorf-cloud/charts/static-server \
 | networkPolicyMetricsFrom | list | `[]` | `from` entries for the metrics port. Empty creates no rule for the port, so no source may reach it. |
 | privacyUrl | string | `""` | Address of the privacy policy, hosted by you. Empty means no link. |
 | serviceType | string | `"ClusterIP"` | Type of the Services of the sites. |
+| testImage.digest | string | `"sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"` | Digest of the test image. The default pins the tag. Renovate keeps all three values current. |
+| testImage.repository | string | `"curlimages/curl"` | Repository of the image of `helm test`, a small image with `curl`. Each test pod requests the Service of its component with it. |
+| testImage.tag | string | `"8.24.0"` | Tag of the test image. |

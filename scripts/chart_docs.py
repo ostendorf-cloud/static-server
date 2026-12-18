@@ -91,7 +91,7 @@ def schema_findings(schema: dict[str, object], rows: Sequence[Row]) -> list[str]
     """Findings when the schema names other keys than values.yaml."""
     properties = schema.get("properties")
     assert isinstance(properties, dict)
-    want_top = {key for key, _, _ in rows if "." not in key}
+    want_top = {key.split(".", 1)[0] for key, _, _ in rows if not key.startswith("<component>.")}
     want_top |= set(COMPONENTS)
     findings = []
     for key in sorted(want_top ^ set(properties)):

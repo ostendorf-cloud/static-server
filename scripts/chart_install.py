@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import os
 import socket
 import subprocess
@@ -248,6 +249,36 @@ def check_layout(name: str) -> list[str]:
     return [f"{name}: {finding}" for finding in missing(expectations, answers)]
 
 
+WRONG_PORT = 3999
+
+
+def break_service_command(component: str) -> list[str]:
+    """Points the Service of a component at a port where nothing listens."""
+    ports = [{"name": "http", "port": 3000, "protocol": "TCP", "targetPort": WRONG_PORT}]
+    patch = json.dumps({"spec": {"ports": ports}}, separators=(",", ":"))
+    return [
+        "kubectl", "--namespace", NAMESPACE, "patch", "service", service_name(component),
+        "--type", "merge", "--patch", patch,
+    ]  # fmt: skip
+
+
+def check_negative() -> list[str]:
+    """The test must fail when a Service points nowhere, or it proves nothing."""
+    values, _ = LAYOUTS["one-host"]
+    run(install_command(values))
+    run(break_service_command("landing"))
+    findings: list[str] = []
+    try:
+        run(["helm", "test", RELEASE, "--namespace", NAMESPACE, "--timeout", "180s", "--logs"])
+        findings.append(
+            "negative: helm test passed although the Service of the landing page points nowhere"
+        )
+    except RuntimeError as error:
+        print(f"negative: helm test failed as it must:\n{error}")
+    run(["helm", "uninstall", RELEASE, "--namespace", NAMESPACE, "--wait"])
+    return findings
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", default="podman")
@@ -266,6 +297,7 @@ def main(argv: Sequence[str]) -> int:
                 run(["kind", "load", "image-archive", archive, "--name", CLUSTER], env=env)
         for layout in LAYOUTS:
             findings += check_layout(layout)
+        findings += check_negative()
     finally:
         run(["kind", "delete", "cluster", "--name", CLUSTER], check=False, env=env)
     for finding in findings:

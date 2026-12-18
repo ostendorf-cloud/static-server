@@ -179,3 +179,21 @@ Argument: dict "root" . "component" "landing" "values" <component values> */}}
 {{ toYaml . }}
 {{- end }}
 {{- end }}
+
+{{/* The image of the test pod: repository, tag and digest. */}}
+{{- define "static-server.testImage" -}}
+{{- if .digest -}}
+{{- printf "%s:%s@%s" .repository .tag .digest -}}
+{{- else -}}
+{{- printf "%s:%s" .repository .tag -}}
+{{- end -}}
+{{- end }}
+
+{{/* The base path of a component: the path of its public address, without a trailing slash, or empty. */}}
+{{- define "static-server.basePath" -}}
+{{- $url := include "static-server.publicUrl" . -}}
+{{- if $url -}}
+{{- $parts := regexSplit "^https?://[^/]+" $url 2 -}}
+{{- trimSuffix "/" (last $parts) -}}
+{{- end -}}
+{{- end }}

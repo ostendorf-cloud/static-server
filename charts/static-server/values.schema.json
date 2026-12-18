@@ -19,6 +19,29 @@
         "LoadBalancer"
       ]
     },
+    "testImage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "tag",
+        "digest"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 1
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^$|^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
     "imprintUrl": {
       "type": "string",
       "pattern": "^$|^https?://\\S+$"
@@ -99,6 +122,10 @@
         },
         "tlsSecretName": {
           "type": "string"
+        },
+        "tlsServerName": {
+          "type": "string",
+          "pattern": "^$|^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$"
         },
         "behindTlsProxy": {
           "type": "boolean"
@@ -234,6 +261,10 @@
         },
         "tlsSecretName": {
           "type": "string"
+        },
+        "tlsServerName": {
+          "type": "string",
+          "pattern": "^$|^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$"
         },
         "behindTlsProxy": {
           "type": "boolean"
