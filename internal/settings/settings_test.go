@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package settings_test
+
+import (
+	"log/slog"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/ostendorf-cloud/static-server/internal/manifest"
+	"github.com/ostendorf-cloud/static-server/internal/settings"
+)
+
+const spaManifest = `
+mode: spa
+variables:
+  api_url: {type: url, required: true}
+  docs_url: {type: url}
+  webapp_url: {type: url}
+  owner: {type: text, default: Example Org}
+derived:
+  docs_sitemap: {of: docs_url, as: url, suffix: /sitemap_index.xml}
+  webapp_path: {of: webapp_url, as: path}
+runtime_config: {path: /config.json, variables: [api_url, docs_url]}
+csp: {connect: ["${api_url}", "https://extra.example.com/"]}
+robots: {noindex: true}
+headers: {permissions-policy: "geolocation=()"}
+well_known: [security.txt]
+`
+
+func load(t *testing.T, manifestText string, env map[string]string, opts settings.Options) (settings.Settings, error) {
+	t.Helper()
+	m, err := manifest.Parse(strings.NewReader(manifestText))
+	if err != nil {
+		t.Fatalf("manifest: %v", err)
+	}
+	full := map[string]string{}
+	for k, v := range env {
+		full[settings.Prefix+k] = v
+	}
+	return settings.Load(m, full, opts)
+}
+
+func TestLoadDefaults(t *testing.T) {
+	t.Parallel()
+	s, err := load(t, "", nil, settings.Options{})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := map[string]string{"origin": "http://localhost:3000"}
+	if s.SPA || s.ListenAddr != ":3000" || s.Dir != "/public" || s.MetricsAddr != "" || s.BasePath != "" ||
+		s.LogLevel != slog.LevelInfo || s.NoIndex || s.BehindTLSProxy || s.TLSCertFile != "" {
+		t.Errorf("unexpected defaults: %+v", s)
+	}
+	if diff := cmp.Diff(want, s.Values); diff != "" {
+		t.Errorf("values (-want +got):\n%s", diff)
+	}
+}
+
+func TestLoadMergesManifestAndEnvironment(t *testing.T) {
+	t.Parallel()
+	s, err := load(t, spaManifest, map[string]string{
+		"PUBLIC_URL":     "https://example.com/app/",
+		"VAR_API_URL":    "https://api.example.com/v1",
+		"VAR_DOCS_URL":   "https://example.com/docs",
+		"VAR_WEBAPP_URL": "https://example.com/app",
+		"NOINDEX":        "false",
+		"MODE":           "site",
+	}, settings.Options{})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if s.PublicOrigin != "https://example.com" || s.BasePath != "/app" {
+		t.Errorf("public address = %q, %q", s.PublicOrigin, s.BasePath)
+	}
+	if s.SPA {
+		t.Error("the environment did not win over the mode of the manifest")
+	}
+	if s.NoIndex {
+		t.Error("the environment did not win over robots.noindex")
+	}
+	wantValues := map[string]string{
+		"origin": "https://example.com", "api_url": "https://api.example.com/v1", "docs_url": "https://example.com/docs",
+		"webapp_url": "https://example.com/app", "owner": "Example Org",
+		"docs_sitemap": "https://example.com/docs/sitemap_index.xml", "webapp_path": "/app/",
+	}
+	if diff := cmp.Diff(wantValues, s.Values); diff != "" {
+		t.Errorf("values (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(map[string]string{"api_url": "https://api.example.com/v1", "docs_url": "https://example.com/docs"}, s.RuntimeConfig); diff != "" {
+		t.Errorf("runtime config (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]string{"https://api.example.com", "https://extra.example.com"}, s.CSP.Connect); diff != "" {
+		t.Errorf("csp connect (-want +got):\n%s", diff)
+	}
+	if s.Headers["Permissions-Policy"] != "geolocation=()" || !s.WellKnown["security.txt"] {
+		t.Errorf("headers = %v, well known = %v", s.Headers, s.WellKnown)
+	}
+}
+
+func TestDerivedValuesAreEmptyOnAnotherHost(t *testing.T) {
+	t.Parallel()
+	s, err := load(t, spaManifest, map[string]string{
+		"PUBLIC_URL": "https://example.com", "VAR_API_URL": "https://api.example.com",
+		"VAR_DOCS_URL": "https://docs.example.com", "VAR_WEBAPP_URL": "https://app.example.com/x",
+	}, settings.Options{})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if s.Values["docs_sitemap"] != "" || s.Values["webapp_path"] != "" {
+		t.Errorf("derived values on another host = %q, %q, want none", s.Values["docs_sitemap"], s.Values["webapp_path"])
+	}
+}
+
+func TestEnvironmentRefusals(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"required missing", nil, "STATIC_SERVER_VAR_API_URL: is required"},
+		{"undeclared variable", map[string]string{"VAR_API_URL": "https://a.example.com", "VAR_TYPO": "x"}, "VAR_TYPO: the manifest declares no such variable"},
+		{"bad url", map[string]string{"VAR_API_URL": "javascript:alert(1)"}, "VAR_API_URL"},
+		{"bad text", map[string]string{"VAR_API_URL": "https://a.example.com", "VAR_OWNER": "<b>"}, "VAR_OWNER"},
+		{"bad public url", map[string]string{"VAR_API_URL": "https://a.example.com", "PUBLIC_URL": "https://example.com/a?b"}, "PUBLIC_URL"},
+		{"bad listen address", map[string]string{"VAR_API_URL": "https://a.example.com", "LISTEN_ADDR": "3000"}, "LISTEN_ADDR"},
+		{"same metrics address", map[string]string{"VAR_API_URL": "https://a.example.com", "METRICS_LISTEN_ADDR": ":3000"}, "must differ"},
+		{"bad mode", map[string]string{"VAR_API_URL": "https://a.example.com", "MODE": "proxy"}, "MODE"},
+		{"bad boolean", map[string]string{"VAR_API_URL": "https://a.example.com", "BEHIND_TLS_PROXY": "yes"}, "BEHIND_TLS_PROXY"},
+		{"certificate without key", map[string]string{"VAR_API_URL": "https://a.example.com", "TLS_CERT_FILE": "/c.pem"}, "together"},
+		{"bad log level", map[string]string{"VAR_API_URL": "https://a.example.com", "LOG_LEVEL": "loud"}, "LOG_LEVEL"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := load(t, spaManifest, tt.env, settings.Options{})
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("Load error = %v, want it to contain %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestOtherUnknownNamesAreIgnored(t *testing.T) {
+	t.Parallel()
+	// Kubernetes writes variables like these for a service called static-server.
+	_, err := load(t, "", map[string]string{"PORT": "tcp://10.0.0.1:3000", "SERVICE_HOST": "10.0.0.1"}, settings.Options{})
+	if err != nil {
+		t.Errorf("Load: %v", err)
+	}
+}
+
+func TestSampleFillsARequiredVariable(t *testing.T) {
+	t.Parallel()
+	s, err := load(t, spaManifest, nil, settings.Options{Sample: true})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if s.Values["api_url"] != "https://sample.example.com" {
+		t.Errorf("api_url = %q", s.Values["api_url"])
+	}
+}
+
+func TestAllMultipleErrorsAtOnce(t *testing.T) {
+	t.Parallel()
+	_, err := load(t, spaManifest, map[string]string{"LISTEN_ADDR": "x", "LOG_LEVEL": "loud"}, settings.Options{})
+	if err == nil || !strings.Contains(err.Error(), "LISTEN_ADDR") || !strings.Contains(err.Error(), "LOG_LEVEL") ||
+		!strings.Contains(err.Error(), "VAR_API_URL") {
+		t.Errorf("Load error = %v, want every problem", err)
+	}
+}
+
+func TestListenAddrAndManifestPath(t *testing.T) {
+	t.Parallel()
+	addr, useTLS, err := settings.ListenAddr(map[string]string{"STATIC_SERVER_LISTEN_ADDR": ":8443", "STATIC_SERVER_TLS_CERT_FILE": "/c"})
+	if err != nil || addr != ":8443" || !useTLS {
+		t.Errorf("ListenAddr = %q, %v, %v", addr, useTLS, err)
+	}
+	if p, explicit := settings.ManifestPath(nil); p != settings.DefaultManifestPath || explicit {
+		t.Errorf("ManifestPath = %q, %v", p, explicit)
+	}
+	if p, explicit := settings.ManifestPath(map[string]string{"STATIC_SERVER_MANIFEST": "/m.yaml"}); p != "/m.yaml" || !explicit {
+		t.Errorf("ManifestPath = %q, %v", p, explicit)
+	}
+}
+
+func TestEnvironmentKeepsOnlyOurVariables(t *testing.T) {
+	t.Parallel()
+	got := settings.Environment([]string{"PATH=/bin", "STATIC_SERVER_DIR=/x", "STATIC_SERVER_VAR_A=b=c", "BROKEN"})
+	want := map[string]string{"STATIC_SERVER_DIR": "/x", "STATIC_SERVER_VAR_A": "b=c"}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("Environment (-want +got):\n%s", diff)
+	}
+}

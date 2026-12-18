@@ -1,0 +1,371 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package settings combines the manifest of an image with the environment of
+// a container into the settings of one run. The manifest says what a site is
+// and which values exist. The environment, set by the operator, wins over it.
+package settings
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/ostendorf-cloud/static-server/internal/manifest"
+	"github.com/ostendorf-cloud/static-server/internal/token"
+	"github.com/ostendorf-cloud/static-server/internal/value"
+)
+
+// Prefix is the prefix of every environment variable of the server.
+const Prefix = "STATIC_SERVER_"
+
+// VarPrefix is the prefix of the variables that set the values of a site.
+const VarPrefix = Prefix + "VAR_"
+
+// Defaults of the settings.
+const (
+	DefaultListenAddr   = ":3000"
+	DefaultDir          = "/public"
+	DefaultManifestPath = "/static-server.yaml"
+)
+
+// Settings is everything one run of the server needs. It is read once at start.
+type Settings struct {
+	// ListenAddr is the address the server listens on.
+	ListenAddr string
+	// MetricsAddr is the address of the metrics endpoint. Empty turns it off.
+	MetricsAddr string
+	// Dir is the directory with the site.
+	Dir string
+	// SPA is the mode single page app. Otherwise the mode is site.
+	SPA bool
+	// PublicURL is the public address of the site with its path, without a trailing slash.
+	PublicURL string
+	// PublicOrigin and BasePath are the two parts of PublicURL.
+	PublicOrigin string
+	BasePath     string
+	// Values holds every variable and every derived value by name. An unset one is "".
+	// The name "origin" holds the public origin.
+	Values map[string]string
+	// OriginWithBase is the set of root files whose origin includes the base path.
+	OriginWithBase map[string]bool
+	// RuntimeConfigPath is the path of the generated JSON file, or "".
+	RuntimeConfigPath string
+	// RuntimeConfig is the content of the generated JSON file.
+	RuntimeConfig map[string]string
+	// CSP holds the resolved sources of the policy.
+	CSP CSP
+	// NoIndex sends X-Robots-Tag: noindex, nofollow.
+	NoIndex bool
+	// Headers are the extra headers of every answer, by canonical name.
+	Headers map[string]string
+	// WellKnown is the set of names served below /.well-known/.
+	WellKnown map[string]bool
+	// Immutable and Revalidate are the cache prefixes.
+	Immutable  []string
+	Revalidate []string
+	// BehindTLSProxy tells the server that a proxy ends TLS in front of it.
+	BehindTLSProxy bool
+	// TLSCertFile and TLSKeyFile turn TLS on. Both are empty or both are set.
+	TLSCertFile string
+	TLSKeyFile  string
+	// LogLevel is the minimum level of the log.
+	LogLevel slog.Level
+}
+
+// CSP holds the sources the manifest adds to the policy, resolved.
+type CSP struct {
+	Connect         []string
+	Img             []string
+	WASM            bool
+	StyleAttributes bool
+}
+
+// Environment returns the variables of the server from a list in the form of
+// os.Environ.
+func Environment(environ []string) map[string]string {
+	env := map[string]string{}
+	for _, entry := range environ {
+		if name, v, ok := strings.Cut(entry, "="); ok && strings.HasPrefix(name, Prefix) {
+			env[name] = v
+		}
+	}
+	return env
+}
+
+// Options changes how Load treats missing values.
+type Options struct {
+	// Sample fills a required variable that is not set with a sample value, for
+	// `check`, which runs while an image is built and has no operator values.
+	Sample bool
+}
+
+// Load combines the manifest with the environment and validates the result. It
+// reports every problem at once. A variable of the form STATIC_SERVER_VAR_<NAME>
+// that the manifest does not declare is an error, so a typo does not go
+// unnoticed. Other unknown names are ignored: a Kubernetes service called
+// static-server writes STATIC_SERVER_PORT and similar variables into a pod.
+func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, error) {
+	r := reader{env: env}
+	s := Settings{
+		ListenAddr:     r.value("LISTEN_ADDR", DefaultListenAddr),
+		MetricsAddr:    r.value("METRICS_LISTEN_ADDR", ""),
+		Dir:            r.value("DIR", DefaultDir),
+		OriginWithBase: map[string]bool{},
+		Headers:        map[string]string{},
+		WellKnown:      map[string]bool{},
+		Immutable:      m.Cache.Immutable,
+		Revalidate:     m.Cache.Revalidate,
+	}
+	r.checkAddr("LISTEN_ADDR", s.ListenAddr)
+	if s.MetricsAddr != "" {
+		r.checkAddr("METRICS_LISTEN_ADDR", s.MetricsAddr)
+		if s.MetricsAddr == s.ListenAddr {
+			r.fail("METRICS_LISTEN_ADDR", errors.New("must differ from LISTEN_ADDR"))
+		}
+	}
+
+	mode := strings.ToLower(r.value("MODE", m.Mode))
+	switch mode {
+	case manifest.ModeSite:
+	case manifest.ModeSPA:
+		s.SPA = true
+	default:
+		r.fail("MODE", errors.New("must be site or spa"))
+	}
+
+	s.PublicURL = r.public()
+	if s.PublicURL == "" {
+		_, port, _ := net.SplitHostPort(s.ListenAddr)
+		s.PublicURL = "http://localhost"
+		if port != "" {
+			s.PublicURL += ":" + port
+		}
+	}
+	s.PublicOrigin, s.BasePath = value.Split(s.PublicURL)
+
+	s.Values = r.values(m, s, opts)
+
+	for _, name := range m.OriginWithBase {
+		s.OriginWithBase[name] = true
+	}
+	if rc := m.RuntimeConfig; rc != nil {
+		s.RuntimeConfigPath = rc.Path
+		s.RuntimeConfig = map[string]string{}
+		for _, name := range rc.Variables {
+			if v := s.Values[name]; v != "" {
+				s.RuntimeConfig[name] = v
+			}
+		}
+	}
+	s.CSP = CSP{
+		Connect:         resolveSources(m.CSP.Connect, s.Values),
+		Img:             resolveSources(m.CSP.Img, s.Values),
+		WASM:            m.CSP.WASM,
+		StyleAttributes: m.CSP.StyleAttributes,
+	}
+	s.NoIndex = r.boolean("NOINDEX", m.Robots.NoIndex)
+	for name, v := range m.Headers {
+		s.Headers[http.CanonicalHeaderKey(name)] = v
+	}
+	for _, name := range m.WellKnown {
+		s.WellKnown[name] = true
+	}
+	s.BehindTLSProxy = r.boolean("BEHIND_TLS_PROXY", false)
+
+	s.TLSCertFile = r.value("TLS_CERT_FILE", "")
+	s.TLSKeyFile = r.value("TLS_KEY_FILE", "")
+	if (s.TLSCertFile == "") != (s.TLSKeyFile == "") {
+		r.fail("TLS_CERT_FILE", errors.New("TLS_CERT_FILE and TLS_KEY_FILE must be set together"))
+	}
+
+	if err := s.LogLevel.UnmarshalText([]byte(r.value("LOG_LEVEL", "info"))); err != nil {
+		r.fail("LOG_LEVEL", errors.New("must be debug, info, warn or error"))
+	}
+	r.unknownVariables(m)
+
+	if err := errors.Join(r.errs...); err != nil {
+		return Settings{}, fmt.Errorf("invalid configuration: %w", err)
+	}
+	return s, nil
+}
+
+// ListenAddr reads the one setting the health check needs, and whether it uses TLS.
+func ListenAddr(env map[string]string) (addr string, useTLS bool, err error) {
+	r := reader{env: env}
+	addr = r.value("LISTEN_ADDR", DefaultListenAddr)
+	r.checkAddr("LISTEN_ADDR", addr)
+	if err := errors.Join(r.errs...); err != nil {
+		return "", false, fmt.Errorf("invalid configuration: %w", err)
+	}
+	return addr, r.value("TLS_CERT_FILE", "") != "", nil
+}
+
+// ManifestPath returns the path of the manifest and whether the operator chose it.
+func ManifestPath(env map[string]string) (path string, explicit bool) {
+	if v := strings.TrimSpace(env[Prefix+"MANIFEST"]); v != "" {
+		return v, true
+	}
+	return DefaultManifestPath, false
+}
+
+func resolveSources(sources []string, values map[string]string) []string {
+	var out []string
+	for _, source := range sources {
+		name := manifest.SourceReference(source)
+		if name == "" {
+			if origin, err := value.ParseOrigin(source); err == nil {
+				out = append(out, origin)
+			} else {
+				out = append(out, source)
+			}
+			continue
+		}
+		if values[name] == "" {
+			continue
+		}
+		origin, _ := value.Split(values[name])
+		out = append(out, origin)
+	}
+	return out
+}
+
+type reader struct {
+	env  map[string]string
+	errs []error
+}
+
+func (r *reader) fail(name string, err error) {
+	r.errs = append(r.errs, fmt.Errorf("%s%s: %w", Prefix, name, err))
+}
+
+// value returns the trimmed variable, or the fallback when it is empty.
+func (r *reader) value(name, fallback string) string {
+	if v := strings.TrimSpace(r.env[Prefix+name]); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func (r *reader) boolean(name string, fallback bool) bool {
+	switch v := strings.ToLower(r.value(name, "")); v {
+	case "":
+		return fallback
+	case "true", "1":
+		return true
+	case "false", "0":
+		return false
+	default:
+		r.fail(name, errors.New("must be true or false"))
+		return fallback
+	}
+}
+
+func (r *reader) checkAddr(name, addr string) {
+	if _, port, err := net.SplitHostPort(addr); err != nil {
+		r.fail(name, errors.New("must be host:port or :port"))
+	} else if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		r.fail(name, errors.New("must have a port between 1 and 65535"))
+	}
+}
+
+func (r *reader) public() string {
+	raw := r.value("PUBLIC_URL", "")
+	if raw == "" {
+		return ""
+	}
+	public, err := value.ParsePublicURL(raw)
+	if err != nil {
+		r.fail("PUBLIC_URL", err)
+		return ""
+	}
+	return public
+}
+
+// values resolves every variable: the environment, then the default of the manifest.
+func (r *reader) values(m manifest.Manifest, s Settings, opts Options) map[string]string {
+	values := map[string]string{token.NameOrigin: s.PublicOrigin}
+	for name, v := range m.Variables {
+		key := strings.ToUpper(name)
+		raw := strings.TrimSpace(r.env[VarPrefix+key])
+		if raw == "" {
+			raw = v.Default
+		}
+		if raw == "" {
+			if v.Required && opts.Sample {
+				raw = sample(v.Type)
+			} else if v.Required {
+				r.fail("VAR_"+key, errors.New("is required"))
+			}
+			values[name] = raw
+			continue
+		}
+		parsed, err := value.Parse(v.Type, raw)
+		if err != nil {
+			r.fail("VAR_"+key, err)
+		}
+		values[name] = parsed
+	}
+	for name, d := range m.Derived {
+		values[name] = derive(d, values[d.Of], s.PublicOrigin)
+	}
+	return values
+}
+
+// sample is a value of the type that stands in for a required variable in a check.
+func sample(t value.Type) string {
+	switch t {
+	case value.URL:
+		return "https://sample.example.com"
+	case value.Path:
+		return "/sample"
+	default:
+		return "sample"
+	}
+}
+
+// derive computes a derived value. It is empty unless the variable is set and is on the origin of the site.
+func derive(d manifest.Derived, of, publicOrigin string) string {
+	if of == "" {
+		return ""
+	}
+	origin, base := value.Split(of)
+	if origin != publicOrigin {
+		return ""
+	}
+	if d.As == manifest.AsURL {
+		return strings.TrimRight(of, "/") + d.Suffix
+	}
+	switch {
+	case d.Suffix != "":
+		return base + d.Suffix
+	case base != "":
+		return base + "/"
+	default:
+		return ""
+	}
+}
+
+// unknownVariables fails for a STATIC_SERVER_VAR_ name the manifest does not declare.
+func (r *reader) unknownVariables(m manifest.Manifest) {
+	var names []string
+	for name := range r.env {
+		if rest, ok := strings.CutPrefix(name, VarPrefix); ok {
+			if _, declared := m.Variables[strings.ToLower(rest)]; !declared || strings.ToUpper(rest) != rest {
+				names = append(names, name)
+			}
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		r.errs = append(r.errs, fmt.Errorf("%s: the manifest declares no such variable", name))
+	}
+}
+
+// Getenv returns the variables of the server from the process environment.
+func Getenv() map[string]string { return Environment(os.Environ()) }
