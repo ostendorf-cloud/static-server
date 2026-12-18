@@ -1,7 +1,7 @@
 """The publish steps of a release: the image.
 
-The release workflow calls these steps through the tasks `release:verify` and
-`release:image`. Without `--publish` a step builds what it can without pushing
+The release workflow calls these steps through the tasks `release:verify`,
+`release:image` and `release:publish`. Without `--publish` a step builds what it can without pushing
 or signing anything. With `--publish` it refuses to run outside the workflow
 `release` of GitHub Actions.
 
@@ -15,6 +15,7 @@ in the registry is only signed if it has no signature.
 Usage:
     python scripts/release.py verify
     python scripts/release.py [--publish] image
+    python scripts/release.py publish
 """
 
 from __future__ import annotations
@@ -215,6 +216,12 @@ def verify_tag(run: Runner, tag: str) -> None:
         raise ValueError(f"the tag {tag} is not an ancestor of main") from error
 
 
+def publish_release(run: Runner, tag: str) -> None:
+    """Makes the draft release public once the image is there. Does nothing to a public one."""
+    version_from_tag(tag)
+    run(["gh", "release", "edit", tag, "--draft=false"], None, None)
+
+
 def subprocess_runner(
     command: Sequence[str], env: Mapping[str, str] | None = None, stdin: str | None = None
 ) -> str:
@@ -247,7 +254,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--publish", action="store_true", help="push and sign")
     sub = parser.add_subparsers(dest="step", required=True)
-    for step in ("image", "verify"):
+    for step in ("image", "verify", "publish"):
         sub.add_parser(step)
     args = parser.parse_args(argv[1:])
 
@@ -255,7 +262,7 @@ def main(argv: list[str]) -> int:
     tag = env.get("RELEASE_TAG", "")
     run = subprocess_runner
     try:
-        if args.publish or args.step == "verify":
+        if args.publish or args.step in ("verify", "publish"):
             require_workflow(env)
         if args.step == "image":
             release_image(
@@ -267,6 +274,8 @@ def main(argv: list[str]) -> int:
                 args.publish,
                 datetime.now(UTC),
             )
+        elif args.step == "publish":
+            publish_release(run, tag)
         else:
             verify_tag(run, tag)
     except (ValueError, subprocess.CalledProcessError) as error:

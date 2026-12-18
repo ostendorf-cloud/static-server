@@ -172,5 +172,16 @@ class Verify(unittest.TestCase):
             release.verify_tag(run, "v1.2.3")
 
 
+class PublishRelease(unittest.TestCase):
+    def test_the_draft_becomes_public(self) -> None:
+        run = Recorder()
+        release.publish_release(run, "v1.2.3")
+        self.assertEqual(run.commands, [["gh", "release", "edit", "v1.2.3", "--draft=false"]])
+
+    def test_a_bad_tag_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            release.publish_release(Recorder(), "latest")
+
+
 if __name__ == "__main__":
     unittest.main()

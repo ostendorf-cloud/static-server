@@ -118,3 +118,8 @@ tasks:
       PUBLISH: '{{.PUBLISH | default "false"}}'
     cmds:
       - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}image
+
+  release:publish:
+    desc: Make the draft GitHub release public once the image is in the registry. Runs only in the release workflow
+    cmds:
+      - python scripts/release.py publish
