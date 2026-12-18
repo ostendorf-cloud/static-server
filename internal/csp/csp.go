@@ -67,7 +67,12 @@ func HashInline(doc io.Reader, styleAttrs bool) (Hashes, error) {
 			}
 			return out, nil
 		case html.SelfClosingTagToken:
-			hashAttributes(z, styleAttrs, &out)
+			if tag, _ := hashAttributes(z, styleAttrs, &out); tag == "script" || tag == "style" {
+				// A browser ignores the slash and reads the code that follows as the content of
+				// the element, in a mode that the tokenizer does not enter. The hash could not
+				// match, so the document is refused.
+				return Hashes{}, fmt.Errorf("a self-closing %s tag: a browser ignores the slash, write an end tag", tag)
+			}
 		case html.StartTagToken:
 			tag, external := hashAttributes(z, styleAttrs, &out)
 			if tag != "script" && tag != "style" {
