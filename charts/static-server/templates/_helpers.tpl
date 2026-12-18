@@ -82,18 +82,34 @@ app.kubernetes.io/managed-by: {{ .root.Release.Service }}
 {{- end -}}
 {{- end }}
 
-{{/* The security context of the pod. It is fixed: a value cannot weaken it. */}}
+{{/*
+The security context of the pod. With hardeningEnabled it is fixed and a value cannot weaken it (the
+schema rejects one). Without it the chart sets none and the operator's podSecurityContext applies.
+Argument: the values of the component.
+*/}}
 {{- define "static-server.podSecurityContext" -}}
+{{- if .hardeningEnabled -}}
 runAsNonRoot: true
 runAsUser: 65532
 runAsGroup: 65532
 fsGroup: 65532
 seccompProfile:
   type: RuntimeDefault
+{{- else -}}
+{{- with .podSecurityContext }}{{ toYaml . }}{{ end -}}
+{{- end -}}
 {{- end }}
 
-{{/* The security context of the container. It is fixed too. */}}
+{{/* The security context of the container, by the same rule. Argument: the values of the component. */}}
 {{- define "static-server.securityContext" -}}
+{{- if .hardeningEnabled -}}
+{{ include "static-server.hardenedContainerContext" . }}
+{{- else -}}
+{{- with .securityContext }}{{ toYaml . }}{{ end -}}
+{{- end -}}
+{{- end }}
+
+{{- define "static-server.hardenedContainerContext" -}}
 privileged: false
 allowPrivilegeEscalation: false
 readOnlyRootFilesystem: true

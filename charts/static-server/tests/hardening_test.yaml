@@ -38,11 +38,18 @@ tests:
     asserts:
       - failedTemplate: {}
 
-  - it: rejects a security context that is set to null
+  - it: keeps the fixed context when a security context is set to null
     set:
       landing.securityContext: null
     asserts:
-      - failedTemplate: {}
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+        documentIndex: 0
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.privileged
+          value: false
+        documentIndex: 0
 
   - it: rejects a variable that the chart sets itself
     set:

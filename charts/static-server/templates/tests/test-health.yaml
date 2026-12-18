@@ -17,8 +17,12 @@ spec:
   imagePullSecrets:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+  {{- /* The pod of the test follows the first enabled component. */}}
+  {{- $first := ternary .Values.landing .Values.docs .Values.landing.enabled }}
+  {{- with include "static-server.podSecurityContext" $first }}
   securityContext:
-    {{- include "static-server.podSecurityContext" . | nindent 4 }}
+    {{- . | nindent 4 }}
+  {{- end }}
   containers:
     {{- range $component := list "landing" "docs" }}
     {{- $values := index $.Values $component }}
@@ -27,8 +31,10 @@ spec:
       image: {{ include "static-server.image" (dict "root" $ "values" $values) | quote }}
       imagePullPolicy: {{ $values.imagePullPolicy }}
       args: ["healthcheck"]
+      {{- with include "static-server.securityContext" $values }}
       securityContext:
-        {{- include "static-server.securityContext" . | nindent 8 }}
+        {{- . | nindent 8 }}
+      {{- end }}
       env:
         - name: STATIC_SERVER_LISTEN_ADDR
           value: {{ printf "%s:3000" (include "static-server.componentName" (dict "root" $ "component" $component)) | quote }}

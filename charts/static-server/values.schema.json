@@ -157,6 +157,32 @@
         "repositoryUrl": {
           "type": "string",
           "pattern": "^$|^https?://\\S+$"
+        },
+        "hardeningEnabled": {
+          "type": "boolean"
+        },
+        "podSecurityContext": {
+          "type": "object"
+        },
+        "securityContext": {
+          "type": "object"
+        }
+      },
+      "if": {
+        "properties": {
+          "hardeningEnabled": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "podSecurityContext": {
+            "maxProperties": 0
+          },
+          "securityContext": {
+            "maxProperties": 0
+          }
         }
       }
     },
@@ -255,6 +281,32 @@
         },
         "affinity": {
           "type": "object"
+        },
+        "hardeningEnabled": {
+          "type": "boolean"
+        },
+        "podSecurityContext": {
+          "type": "object"
+        },
+        "securityContext": {
+          "type": "object"
+        }
+      },
+      "if": {
+        "properties": {
+          "hardeningEnabled": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "podSecurityContext": {
+            "maxProperties": 0
+          },
+          "securityContext": {
+            "maxProperties": 0
+          }
         }
       }
     }

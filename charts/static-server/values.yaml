@@ -69,12 +69,18 @@ landing:
   repositoryUrl: "https://github.com/ostendorf-cloud/static-server"
   # -- Resources of the container. Empty means none are set. For example `{requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}`.
   resources: {}
-  # -- Extra environment variables of the container, as a list of Kubernetes `env` entries. A name that the chart sets itself, any `STATIC_SERVER_` name except `STATIC_SERVER_VAR_*`, and `GODEBUG` fail the install. Use the values of the chart for these settings. The security context of the pod and of the container is fixed: read-only root file system, user 65532, no capabilities, no privilege escalation and seccomp `RuntimeDefault`.
+  # -- Extra environment variables of the container, as a list of Kubernetes `env` entries. A name that the chart sets itself, any `STATIC_SERVER_` name except `STATIC_SERVER_VAR_*`, and `GODEBUG` fail the install. Use the values of the chart for these settings.
   extraEnv: []
   # -- Annotations of the pod.
   podAnnotations: {}
   # -- Labels of the pod.
   podLabels: {}
+  # -- Container hardening: user 65532 that is not root, read-only root file system, no capabilities, no privilege escalation and seccomp `RuntimeDefault`. Turn it off only when your platform needs other settings, for example a user that it assigns. With it off the chart sets no security context of its own and `podSecurityContext` and `securityContext` apply. With it on they must be empty, and the schema rejects any other value.
+  hardeningEnabled: true
+  # -- Security context of the pod. It applies only when `hardeningEnabled` is `false`.
+  podSecurityContext: {}
+  # -- Security context of the container. It applies only when `hardeningEnabled` is `false`.
+  securityContext: {}
   # -- Node selector.
   nodeSelector: {}
   # -- Tolerations.
@@ -121,6 +127,12 @@ docs:
   podAnnotations: {}
   # -- Labels of the pod.
   podLabels: {}
+  # -- Container hardening: user 65532 that is not root, read-only root file system, no capabilities, no privilege escalation and seccomp `RuntimeDefault`. Turn it off only when your platform needs other settings, for example a user that it assigns. With it off the chart sets no security context of its own and `podSecurityContext` and `securityContext` apply. With it on they must be empty, and the schema rejects any other value.
+  hardeningEnabled: true
+  # -- Security context of the pod. It applies only when `hardeningEnabled` is `false`.
+  podSecurityContext: {}
+  # -- Security context of the container. It applies only when `hardeningEnabled` is `false`.
+  securityContext: {}
   # -- Node selector.
   nodeSelector: {}
   # -- Tolerations.
