@@ -1,0 +1,415 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package serve is the file server: it serves the files of a site read-only,
+// with the security headers, the cache rules and the policy of each document.
+package serve
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"mime"
+	"net/http"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ostendorf-cloud/static-server/internal/csp"
+	"github.com/ostendorf-cloud/static-server/internal/settings"
+	"github.com/ostendorf-cloud/static-server/internal/substitute"
+)
+
+const (
+	cacheImmutable  = "public, max-age=31536000, immutable"
+	cacheRevalidate = "no-cache"
+
+	indexName      = "index.html"
+	notFoundName   = "404.html"
+	wellKnownDir   = ".well-known"
+	headerEncoding = "Content-Encoding"
+)
+
+// contentTypes covers the types a build ships. The system table of types is
+// missing in an image without files, so the common ones are listed here.
+var contentTypes = map[string]string{
+	".html":        "text/html; charset=utf-8",
+	".js":          "text/javascript; charset=utf-8",
+	".mjs":         "text/javascript; charset=utf-8",
+	".css":         "text/css; charset=utf-8",
+	".json":        "application/json",
+	".map":         "application/json",
+	".webmanifest": "application/manifest+json",
+	".svg":         "image/svg+xml",
+	".txt":         "text/plain; charset=utf-8",
+	".xml":         "application/xml",
+	".png":         "image/png",
+	".jpg":         "image/jpeg",
+	".jpeg":        "image/jpeg",
+	".gif":         "image/gif",
+	".webp":        "image/webp",
+	".avif":        "image/avif",
+	".ico":         "image/x-icon",
+	".woff":        "font/woff",
+	".woff2":       "font/woff2",
+	".ttf":         "font/ttf",
+	".wasm":        "application/wasm",
+	".md":          "text/markdown; charset=utf-8",
+}
+
+// compressible lists the extensions whose files have a precompressed copy or a copy made at start.
+var compressible = map[string]bool{
+	".html": true, ".js": true, ".mjs": true, ".css": true, ".json": true,
+	".map": true, ".webmanifest": true, ".svg": true, ".txt": true, ".xml": true,
+	".md": true,
+}
+
+// App serves one site.
+type App struct {
+	fsys       fs.FS
+	overlay    *substitute.Overlay
+	spa        bool
+	wellKnown  map[string]bool
+	immutable  []string
+	revalidate []string
+	configPath string
+	configBody []byte
+	configETag string
+	baseCSP    string
+	documents  map[string]csp.Document
+}
+
+// Summary says what NewApp found, for the log and for `check`.
+type Summary struct {
+	Documents   int
+	Substituted int
+}
+
+// NewApp reads the files below fsys once. It writes the settings into the
+// files that hold a placeholder, parses every HTML document for inline code
+// and builds its policy, and generates the runtime configuration file. The
+// root must hold an index.html. It fails when a placeholder is left in a file.
+func NewApp(fsys fs.FS, s settings.Settings) (*App, error) {
+	info, err := fs.Stat(fsys, indexName)
+	if err != nil {
+		return nil, fmt.Errorf("the site directory needs an %s: %w", indexName, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("the site directory needs an %s that is a regular file", indexName)
+	}
+	over, err := substitute.Apply(fsys, substitute.Options{
+		Values: s.Values, BasePath: s.BasePath, OriginWithBase: s.OriginWithBase,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("prepare the files: %w", err)
+	}
+	options := csp.Options{
+		Connect: s.CSP.Connect, Img: s.CSP.Img, WASM: s.CSP.WASM, StyleAttributes: s.CSP.StyleAttributes,
+	}
+	docs, err := csp.Documents(over, options)
+	if err != nil {
+		return nil, fmt.Errorf("prepare the files: %w", err)
+	}
+	app := &App{
+		fsys:       over,
+		overlay:    over,
+		spa:        s.SPA,
+		wellKnown:  s.WellKnown,
+		immutable:  s.Immutable,
+		revalidate: s.Revalidate,
+		baseCSP:    csp.Policy(options, csp.Hashes{}),
+		documents:  docs,
+	}
+	if s.RuntimeConfigPath != "" {
+		body, err := json.Marshal(s.RuntimeConfig)
+		if err != nil {
+			return nil, fmt.Errorf("encode %s: %w", s.RuntimeConfigPath, err)
+		}
+		body = append(body, '\n')
+		sum := sha256.Sum256(body)
+		app.configPath, app.configBody = s.RuntimeConfigPath, body
+		app.configETag = `"` + hex.EncodeToString(sum[:8]) + `"`
+	}
+	return app, nil
+}
+
+// Summary reports what the app holds.
+func (a *App) Summary() Summary {
+	return Summary{Documents: len(a.documents), Substituted: a.overlay.Count()}
+}
+
+// BaseCSP is the policy of every answer that is not an HTML document.
+func (a *App) BaseCSP() string { return a.baseCSP }
+
+// ConfigPath is the path of the generated runtime file, or "".
+func (a *App) ConfigPath() string { return a.configPath }
+
+// ServeHTTP serves a GET or HEAD request. The caller checks the method.
+func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if a.configPath != "" && cleanPath(r.URL.Path) == a.configPath {
+		a.serveConfig(w, r)
+		return
+	}
+	name, ok := a.resolve(r.URL.Path)
+	if !ok || a.isStaleCompanion(name) {
+		a.notFound(w, r)
+		return
+	}
+	if err := a.serveFile(w, r, name); err != nil {
+		// The headers of the file do not apply to the error answer.
+		h := w.Header()
+		for _, key := range []string{"ETag", headerEncoding, "Vary"} {
+			h.Del(key)
+		}
+		h.Set("Cache-Control", "no-store")
+		h.Set("Content-Security-Policy", a.baseCSP)
+		if errors.Is(err, fs.ErrNotExist) {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		loggerFrom(r.Context()).ErrorContext(r.Context(), "serve file", "file", name, "error", err)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+	}
+}
+
+// isStaleCompanion reports whether name is the precompressed copy (.br or .gz) of a file that the
+// settings changed. The copy still holds the placeholders of the build, so it must not be served,
+// also not when somebody asks for it by name.
+func (a *App) isStaleCompanion(name string) bool {
+	for _, suffix := range []string{".br", ".gz"} {
+		if original, found := strings.CutSuffix(name, suffix); found {
+			_, changed := a.overlay.Changed(original)
+			return changed
+		}
+	}
+	return false
+}
+
+// notFound answers 404. The mode site sends its own 404.html as the body.
+func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Cache-Control", "no-store")
+	if doc, found := a.documents[notFoundName]; !a.spa && found {
+		if body, err := fs.ReadFile(a.fsys, notFoundName); err == nil {
+			h.Set("Content-Type", contentTypes[".html"])
+			h.Set("Content-Security-Policy", doc.CSP)
+			h.Set("Content-Length", strconv.Itoa(len(body)))
+			w.WriteHeader(http.StatusNotFound)
+			if r.Method != http.MethodHead {
+				_, _ = w.Write(body)
+			}
+			return
+		}
+	}
+	http.Error(w, "not found", http.StatusNotFound)
+}
+
+func (a *App) serveConfig(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Cache-Control", cacheRevalidate)
+	h.Set("ETag", a.configETag)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(a.configBody))
+}
+
+// cleanPath returns the path in its normal form with a leading slash.
+func cleanPath(urlPath string) string { return path.Clean("/" + urlPath) }
+
+// resolve maps a URL path to the name of the file to serve, below the root.
+// In the mode spa a path that is no file and has no extension is a route of the
+// app and gets the index. In the mode site such a path is not found, and a
+// directory without an index.html is not found either. It reports false for a
+// path that must not be served.
+func (a *App) resolve(urlPath string) (string, bool) {
+	if strings.ContainsAny(urlPath, "\x00\\") {
+		return "", false
+	}
+	name := strings.TrimPrefix(cleanPath(urlPath), "/")
+	if name == "" {
+		return indexName, true
+	}
+	segments := strings.Split(name, "/")
+	for i, segment := range segments {
+		if !strings.HasPrefix(segment, ".") {
+			continue
+		}
+		// Only the names the manifest lists are served below /.well-known/.
+		if i == 0 && segment == wellKnownDir && len(segments) > 1 && a.wellKnown[segments[1]] {
+			continue
+		}
+		return "", false
+	}
+	fallback := a.spa && segments[0] != wellKnownDir
+	info, err := fs.Stat(a.fsys, name)
+	switch {
+	case err == nil && info.IsDir():
+		if index := name + "/" + indexName; a.isFile(index) {
+			return index, true
+		}
+		return indexName, fallback
+	case err == nil:
+		return name, true
+	case path.Ext(name) == "":
+		return indexName, fallback
+	default:
+		return "", false
+	}
+}
+
+func (a *App) isFile(name string) bool {
+	info, err := fs.Stat(a.fsys, name)
+	return err == nil && info.Mode().IsRegular()
+}
+
+// cacheControl is long for files below an immutable prefix and revalidates
+// everything else.
+func (a *App) cacheControl(name string) string {
+	for _, p := range a.revalidate {
+		if strings.HasPrefix(name, p) {
+			return cacheRevalidate
+		}
+	}
+	for _, p := range a.immutable {
+		if strings.HasPrefix(name, p) {
+			return cacheImmutable
+		}
+	}
+	return cacheRevalidate
+}
+
+func (a *App) serveFile(w http.ResponseWriter, r *http.Request, name string) error {
+	ext := strings.ToLower(path.Ext(name))
+	h := w.Header()
+	contentType, ok := contentTypes[ext]
+	if !ok {
+		contentType = mime.TypeByExtension(ext)
+	}
+	if contentType == "" {
+		contentType = "application/octet-stream"
+	}
+	h.Set("Content-Type", contentType)
+	changed, written := a.overlay.Changed(name)
+	if written {
+		// The settings changed the content under a name that does not change.
+		h.Set("Cache-Control", cacheRevalidate)
+	} else {
+		h.Set("Cache-Control", a.cacheControl(name))
+	}
+	doc, isDocument := a.documents[name]
+	if isDocument {
+		h.Set("Content-Security-Policy", doc.CSP)
+	}
+	if compressible[ext] {
+		h.Add("Vary", "Accept-Encoding")
+	}
+
+	accept := r.Header.Get("Accept-Encoding")
+	if written && changed.Gzip != nil && compressible[ext] && acceptsCoding(accept, "gzip") {
+		// The server compressed the file when it started.
+		h.Set(headerEncoding, "gzip")
+		h.Set("ETag", `"`+changed.ETag+`-gzip"`)
+		http.ServeContent(w, r, name, documentTime(isDocument, changed.ModTime), bytes.NewReader(changed.Gzip))
+		return nil
+	}
+	for _, enc := range []struct{ coding, suffix string }{{"br", ".br"}, {"gzip", ".gz"}} {
+		// A file that was written again has no valid companion from the build.
+		if written || !compressible[ext] || !acceptsCoding(accept, enc.coding) {
+			continue
+		}
+		served, err := a.serveEncoded(w, r, name, name+enc.suffix, enc.coding, isDocument)
+		if err != nil || served {
+			return err
+		}
+	}
+
+	f, err := a.fsys.Open(name)
+	if err != nil {
+		return fmt.Errorf("open %s: %w", name, err)
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return fmt.Errorf("stat %s: %w", name, err)
+	}
+	if !info.Mode().IsRegular() {
+		return fs.ErrNotExist
+	}
+	h.Set("ETag", a.fileETag(name, info, ""))
+	// The content hash is the validator of a document, not its mtime.
+	return serveReader(w, r, name, documentTime(isDocument, info.ModTime()), f)
+}
+
+func documentTime(isDocument bool, t time.Time) time.Time {
+	if isDocument {
+		return time.Time{}
+	}
+	return t
+}
+
+// serveEncoded serves a file the build compressed ahead of time. It reports
+// false when no such file exists.
+func (a *App) serveEncoded(w http.ResponseWriter, r *http.Request, name, encodedName, coding string, isDocument bool) (bool, error) {
+	f, err := a.fsys.Open(encodedName)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("open %s: %w", encodedName, err)
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return false, nil //nolint:nilerr // A broken companion file falls back to the plain file.
+	}
+	w.Header().Set(headerEncoding, coding)
+	w.Header().Set("ETag", a.fileETag(name, info, "-"+coding))
+	return true, serveReader(w, r, name, documentTime(isDocument, info.ModTime()), f)
+}
+
+func serveReader(w http.ResponseWriter, r *http.Request, name string, modTime time.Time, f fs.File) error {
+	if rs, ok := f.(io.ReadSeeker); ok {
+		http.ServeContent(w, r, name, modTime, rs)
+		return nil
+	}
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", name, err)
+	}
+	http.ServeContent(w, r, name, modTime, bytes.NewReader(data))
+	return nil
+}
+
+// fileETag is the validator of a file. A document gets the hash of its
+// bytes, any other file its mtime and size.
+func (a *App) fileETag(name string, info fs.FileInfo, suffix string) string {
+	if doc, ok := a.documents[name]; ok {
+		return `"` + doc.ETag + suffix + `"`
+	}
+	if f, ok := a.overlay.Changed(name); ok {
+		return `"` + f.ETag + suffix + `"`
+	}
+	return fmt.Sprintf(`"%x-%x%s"`, info.ModTime().UnixNano(), info.Size(), suffix)
+}
+
+// acceptsCoding reports whether an Accept-Encoding header allows a coding.
+func acceptsCoding(header, coding string) bool {
+	for part := range strings.SplitSeq(header, ",") {
+		token, params, _ := strings.Cut(strings.TrimSpace(part), ";")
+		if !strings.EqualFold(strings.TrimSpace(token), coding) {
+			continue
+		}
+		params = strings.ReplaceAll(strings.ToLower(params), " ", "")
+		if q, found := strings.CutPrefix(params, "q="); found {
+			if v, err := strconv.ParseFloat(q, 64); err == nil && v <= 0 {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}

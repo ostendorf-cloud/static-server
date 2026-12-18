@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package serve_test
+
+import (
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/ostendorf-cloud/static-server/internal/manifest"
+	"github.com/ostendorf-cloud/static-server/internal/serve"
+	"github.com/ostendorf-cloud/static-server/internal/settings"
+)
+
+// FuzzResolvePath sends any request path to a site on a real directory that has
+// a secret next to it, a hidden file and a link out of it. The server must
+// never answer with a secret, never answer 200 for a hidden name, and never
+// panic.
+func FuzzResolvePath(f *testing.F) {
+	parent := f.TempDir()
+	site := filepath.Join(parent, "site")
+	must := func(err error) {
+		f.Helper()
+		if err != nil {
+			f.Fatal(err)
+		}
+	}
+	must(os.WriteFile(filepath.Join(parent, "secret.txt"), []byte("SECRET-OUTSIDE"), 0o600))
+	must(os.MkdirAll(filepath.Join(site, ".well-known"), 0o750))
+	must(os.MkdirAll(filepath.Join(site, "sub", ".git"), 0o750))
+	must(os.WriteFile(filepath.Join(site, "index.html"), []byte("<p>home</p>"), 0o600))
+	must(os.WriteFile(filepath.Join(site, ".env"), []byte("SECRET-DOT"), 0o600))
+	must(os.WriteFile(filepath.Join(site, "sub", ".git", "config"), []byte("SECRET-DOT"), 0o600))
+	must(os.WriteFile(filepath.Join(site, ".well-known", "other.txt"), []byte("SECRET-DOT"), 0o600))
+	must(os.WriteFile(filepath.Join(site, ".well-known", "security.txt"), []byte("Contact: x"), 0o600))
+	must(os.WriteFile(filepath.Join(site, "sub", "page.txt"), []byte("page"), 0o600))
+	if err := os.Symlink("../secret.txt", filepath.Join(site, "link.txt")); err != nil {
+		f.Skipf("no symlinks here: %v", err)
+	}
+	must(os.Symlink("..", filepath.Join(site, "up")))
+	root, err := os.OpenRoot(site)
+	must(err)
+	f.Cleanup(func() { _ = root.Close() })
+
+	handlers := map[string]http.Handler{}
+	for _, mode := range []string{"site", "spa"} {
+		m, err := manifest.Parse(strings.NewReader("mode: " + mode + "\nwell_known: [security.txt]\n"))
+		must(err)
+		s, err := settings.Load(m, nil, settings.Options{})
+		must(err)
+		app, err := serve.NewApp(root.FS(), s)
+		must(err)
+		handlers[mode] = serve.Handler(app, serve.OptionsOf(s), slog.New(slog.NewJSONHandler(io.Discard, nil)), nil)
+	}
+
+	for _, seed := range []string{
+		"/", "/.env", "/../secret.txt", "/%2e%2e/secret.txt", "/link.txt", "/up/secret.txt", "/sub/.git/config",
+		"/.well-known/security.txt", "/.well-known/other.txt", "/sub/page.txt", "//.env", "/sub/../.env", "/.env%00",
+		"/.well-known/security.txt/../other.txt", "/\\.env", "/sub//.git/config",
+	} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, target string) {
+		if !strings.HasPrefix(target, "/") || strings.ContainsAny(target, "?#") {
+			return
+		}
+		u, err := url.Parse("http://example.com" + target)
+		if err != nil {
+			return
+		}
+		for mode, h := range handlers {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.URL.Path, req.URL.RawPath = u.Path, u.RawPath
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			body := rec.Body.String()
+			if strings.Contains(body, "SECRET") {
+				t.Fatalf("%s: GET %q leaks a secret: %q", mode, target, body)
+			}
+			if rec.Code != http.StatusOK && rec.Code != http.StatusNotFound && rec.Code != http.StatusMovedPermanently &&
+				rec.Code != http.StatusNotModified && rec.Code != http.StatusRequestedRangeNotSatisfiable {
+				t.Fatalf("%s: GET %q = %d", mode, target, rec.Code)
+			}
+		}
+	})
+}
