@@ -46,6 +46,9 @@ var mirrors = []Flag{
 	{Name: "behind-tls-proxy", Variable: "BEHIND_TLS_PROXY", Boolean: true, Usage: "a proxy ends TLS in front of the server"},
 	{Name: "tls-cert", Variable: "TLS_CERT_FILE", Usage: "certificate file, set together with --tls-key"},
 	{Name: "tls-key", Variable: "TLS_KEY_FILE", Usage: "key file"},
+	{Name: "redirect-listen", Variable: "REDIRECT_LISTEN_ADDR", Usage: "address of a plain HTTP listener that only redirects to HTTPS, off without it"},
+	{Name: "redirect-hosts", Variable: "REDIRECT_HOSTS", Usage: "hosts the redirect listener may send a visitor to, separated by commas"},
+	{Name: "socket-activation", Variable: "SOCKET_ACTIVATION", Boolean: true, Usage: "take the listeners from systemd"},
 	{Name: "log-level", Variable: "LOG_LEVEL", Usage: "debug, info, warn or error"},
 	{Name: "log-format", Variable: "LOG_FORMAT", Usage: "json or text, by default text on a terminal and json anywhere else"},
 }

@@ -47,6 +47,12 @@ tasks:
       - check:seo
       - check:smoke
       - check:spelling
+      - check:systemd
+
+  check:systemd:
+    desc: Installs the sample units of the guide, lets systemd open the port and requests a page. It changes the system, so it runs for real only in CI on Linux and says so anywhere else
+    cmds:
+      - go test -tags smoke,systemd -count=1 -v -run '^TestTheSampleUnitsServe$' ./internal/smoke
 
   check:smoke:
     desc: Builds the binary, starts it on a directory and requests pages and the files that must stay private. Runs on every system that gets a release
@@ -205,6 +211,8 @@ tasks:
           - {pkg: ./internal/substitute, target: FuzzApply}
           - {pkg: ./internal/csp, target: FuzzHashInline}
           - {pkg: ./internal/serve, target: FuzzResolvePath}
+          - {pkg: ./internal/serve, target: FuzzRedirect}
+          - {pkg: ./internal/activation, target: FuzzParse}
         cmd: go test {{.ITEM.pkg}} -run '^$' -fuzz '^{{.ITEM.target}}$' -fuzztime={{.FUZZTIME}}
 
   check:gitignore:
