@@ -174,7 +174,10 @@ func serveSite(ctx context.Context, env map[string]string, p Process) error {
 	if s.MetricsAddr != "" {
 		m = metrics.New()
 	}
-	limiter := serve.NewLimiter(s.MaxConnections, s.MaxConnectionsPerClient, s.TrustedProxies)
+	limiter := serve.NewLimiter(serve.LimiterOptions{
+		Max: s.MaxConnections, PerClient: s.MaxConnectionsPerClient, PerProxy: s.MaxRequestsPerProxy,
+		Trusted: s.TrustedProxies, SlowRate: s.SlowRate, SlowShare: s.SlowShare,
+	})
 	site := serve.NewServer(s.ListenAddr, limiter.Requests(serve.Handler(app, serve.OptionsOf(s), logger, m)), logger)
 	site.IdleTimeout = s.IdleTimeout
 	site.ConnState = limiter.ConnState
@@ -207,7 +210,7 @@ func serveSite(ctx context.Context, env map[string]string, p Process) error {
 		// full port closes its longest idle connection to make room for a new one.
 		l := limiter
 		if svc.server != site {
-			l = serve.NewLimiter(16, 0, nil)
+			l = serve.NewLimiter(serve.LimiterOptions{Max: 16})
 			svc.server.ConnState = l.ConnState
 		}
 		running = append(running, serve.Service{Server: svc.server, Listener: l.Listener(ln), TLS: svc.tls})

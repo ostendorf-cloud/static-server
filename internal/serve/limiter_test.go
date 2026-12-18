@@ -75,7 +75,7 @@ func closed(conn net.Conn) bool {
 // gets an answer at once, and the connection that was idle the longest is the one that closes.
 func TestIdleConnectionsCannotFillTheCap(t *testing.T) {
 	t.Parallel()
-	addr := limited(t, serve.NewLimiter(5, 0, nil), ok)
+	addr := limited(t, serve.NewLimiter(serve.LimiterOptions{Max: 5}), ok)
 	var conns []net.Conn
 	var readers []*bufio.Reader
 	for range 5 {
@@ -116,7 +116,7 @@ func TestBusyConnectionsAreNotClosedForANewOne(t *testing.T) {
 		<-release
 		_, _ = io.WriteString(w, "ok")
 	})
-	addr := limited(t, serve.NewLimiter(3, 0, nil), busy)
+	addr := limited(t, serve.NewLimiter(serve.LimiterOptions{Max: 3}), busy)
 	var held []net.Conn
 	for range 3 {
 		c, err := net.Dial("tcp", addr)
@@ -150,7 +150,7 @@ func TestBusyConnectionsAreNotClosedForANewOne(t *testing.T) {
 
 func TestOneAddressCannotHoldMoreThanItsShare(t *testing.T) {
 	t.Parallel()
-	addr := limited(t, serve.NewLimiter(100, 2, nil), ok)
+	addr := limited(t, serve.NewLimiter(serve.LimiterOptions{Max: 100, PerClient: 2}), ok)
 	keepAlive(t, addr)
 	keepAlive(t, addr)
 	third, err := net.Dial("tcp", addr)
@@ -167,7 +167,7 @@ func TestOneAddressCannotHoldMoreThanItsShare(t *testing.T) {
 func TestATrustedProxyIsExemptFromTheAddressLimit(t *testing.T) {
 	t.Parallel()
 	trusted := []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}
-	addr := limited(t, serve.NewLimiter(100, 2, trusted), ok)
+	addr := limited(t, serve.NewLimiter(serve.LimiterOptions{Max: 100, PerClient: 2, PerProxy: 50, Trusted: trusted}), ok)
 	for range 5 {
 		keepAlive(t, addr)
 	}
@@ -202,7 +202,7 @@ func TestTheForwardedAddressIsLimitedOnlyBehindATrustedProxy(t *testing.T) {
 		return resp.StatusCode
 	}
 	trusted := []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
-	addr := limited(t, serve.NewLimiter(100, 2, trusted), slow)
+	addr := limited(t, serve.NewLimiter(serve.LimiterOptions{Max: 100, PerClient: 2, PerProxy: 50, Trusted: trusted}), slow)
 	var wg sync.WaitGroup
 	for range 2 {
 		wg.Add(1)
@@ -228,7 +228,7 @@ func TestTheForwardedAddressIsLimitedOnlyBehindATrustedProxy(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, "ok")
 	})
-	addr2 := limited(t, serve.NewLimiter(100, 100, nil), slow2)
+	addr2 := limited(t, serve.NewLimiter(serve.LimiterOptions{Max: 100, PerClient: 100}), slow2)
 	for range 2 {
 		wg.Add(1)
 		go func() { defer wg.Done(); get(addr2, "/slow", "203.0.113.9") }()

@@ -239,12 +239,18 @@ func TestConnectionLimitsHaveSafeDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if s.SlowRate != 256<<10 || s.SlowShare != 50 || s.MaxRequestsPerProxy != 1000 {
+		t.Errorf("slow response defaults: %+v", s)
+	}
 	if s.MaxConnectionsPerClient != 100 || s.IdleTimeout.Seconds() != 10 || len(s.TrustedProxies) != 0 {
 		t.Errorf("defaults: %+v", s)
 	}
-	s, err = load(t, "limits: {max_connections_per_client: 7, idle_timeout: 3, trusted_proxies: ['10.0.0.0/8', '192.0.2.7']}\n", nil, settings.Options{})
+	s, err = load(t, "limits: {max_connections_per_client: 7, idle_timeout: 3, slow_rate: 64, slow_share: 25, max_requests_per_proxy: 9, trusted_proxies: ['10.0.0.0/8', '192.0.2.7']}\n", nil, settings.Options{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if s.SlowRate != 64<<10 || s.SlowShare != 25 || s.MaxRequestsPerProxy != 9 {
+		t.Errorf("slow response values: %+v", s)
 	}
 	if s.MaxConnectionsPerClient != 7 || s.IdleTimeout.Seconds() != 3 || len(s.TrustedProxies) != 2 ||
 		!s.TrustedProxies[1].Contains(netip.MustParseAddr("192.0.2.7")) {

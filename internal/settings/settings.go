@@ -84,6 +84,10 @@ type Settings struct {
 	// MaxConnectionsPerClient and TrustedProxies bound the connections of one client address.
 	MaxConnectionsPerClient int
 	TrustedProxies          []netip.Prefix
+	// MaxRequestsPerProxy, SlowRate (bytes per second) and SlowShare (percent) bound the slow responses.
+	MaxRequestsPerProxy int
+	SlowRate            int
+	SlowShare           int
 	// IdleTimeout is how long a keep-alive connection may wait.
 	IdleTimeout time.Duration
 	// TLSCertFile and TLSKeyFile turn TLS on. Both are empty or both are set.
@@ -191,6 +195,9 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 	s.ResponseFloor = time.Duration(orDefault(m.Limits.ResponseTimeoutFloor, manifest.DefaultResponseFloor)) * time.Second
 	s.MinRate = orDefault(m.Limits.MinRate, manifest.DefaultMinRate) << 10
 	s.MaxConnectionsPerClient = orDefault(m.Limits.MaxConnectionsPerClient, manifest.DefaultPerClient)
+	s.MaxRequestsPerProxy = orDefault(m.Limits.MaxRequestsPerProxy, manifest.DefaultPerProxy)
+	s.SlowRate = orDefault(m.Limits.SlowRate, manifest.DefaultSlowRate) << 10
+	s.SlowShare = orDefault(m.Limits.SlowShare, manifest.DefaultSlowShare)
 	s.IdleTimeout = time.Duration(orDefault(m.Limits.IdleTimeout, manifest.DefaultIdleTimeout)) * time.Second
 	for _, entry := range m.Limits.TrustedProxies {
 		if prefix, err := manifest.ParseTrusted(entry); err == nil {

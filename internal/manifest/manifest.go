@@ -102,6 +102,13 @@ type Limits struct {
 	// one of them is exempt from the per-address limit, and a request through it is limited by the
 	// last entry of X-Forwarded-For. Without the list the header is never read.
 	TrustedProxies []string `yaml:"trusted_proxies"`
+	// MaxRequestsPerProxy is how many requests of a trusted proxy that sends no usable X-Forwarded-For
+	// run at once. The default is 1000.
+	MaxRequestsPerProxy int `yaml:"max_requests_per_proxy"`
+	// SlowRate is the rate in KiB per second under which a response counts as slow. The default is 256.
+	SlowRate int `yaml:"slow_rate"`
+	// SlowShare is the percent of the connection slots that slow responses may hold. The default is 50.
+	SlowShare int `yaml:"slow_share"`
 	// IdleTimeout is how long in seconds a keep-alive connection may wait for its next request. The default is 10.
 	IdleTimeout int `yaml:"idle_timeout"`
 }
@@ -113,6 +120,9 @@ const (
 	DefaultMinRate        = 32
 	DefaultPerClient      = 100
 	DefaultIdleTimeout    = 10
+	DefaultPerProxy       = 1000
+	DefaultSlowRate       = 256
+	DefaultSlowShare      = 50
 )
 
 // Variable declares one value an operator may set.
@@ -355,6 +365,15 @@ func (m Manifest) validateLimits(fail func(string, ...any)) {
 	}
 	if l.MaxConnectionsPerClient != 0 && (l.MaxConnectionsPerClient < 1 || l.MaxConnectionsPerClient > 100000) {
 		fail("limits.max_connections_per_client: must be from 1 to 100000")
+	}
+	if l.MaxRequestsPerProxy != 0 && (l.MaxRequestsPerProxy < 1 || l.MaxRequestsPerProxy > 1000000) {
+		fail("limits.max_requests_per_proxy: must be from 1 to 1000000")
+	}
+	if l.SlowRate != 0 && (l.SlowRate < 1 || l.SlowRate > 1048576) {
+		fail("limits.slow_rate: must be from 1 to 1048576 KiB per second")
+	}
+	if l.SlowShare != 0 && (l.SlowShare < 1 || l.SlowShare > 100) {
+		fail("limits.slow_share: must be from 1 to 100 percent")
 	}
 	if l.IdleTimeout != 0 && (l.IdleTimeout < 1 || l.IdleTimeout > 600) {
 		fail("limits.idle_timeout: must be from 1 to 600 seconds")
