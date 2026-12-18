@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // `task landing:screenshots`: takes screenshots of the landing page for review, in both languages,
-// in light and in dark, at 1440 and at 360 pixels wide. It does not change the repository.
+// in light and in dark, at 1440 and at 390 pixels wide. It does not change the repository.
 //
 // Usage: node scripts/screenshots.ts <site url> <output folder>
 import { mkdir } from 'node:fs/promises'
@@ -16,7 +16,7 @@ if (!siteUrl || !outDir) {
 
 const locales = ['en-US', 'de-DE']
 const schemes = ['light', 'dark'] as const
-const widths = [1440, 360]
+const widths = [1440, 390]
 
 await mkdir(outDir, { recursive: true })
 const browser = await chromium.launch()

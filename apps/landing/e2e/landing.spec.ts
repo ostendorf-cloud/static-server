@@ -4,8 +4,8 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 
 const locales = [
-  { code: 'en-US', heading: /hardened by default/, docs: 'Documentation', language: /^Language/ },
-  { code: 'de-DE', heading: /standardmäßig gehärtet/, docs: 'Dokumentation', language: /^Sprache/ },
+  { code: 'en-US', heading: /hardened base image/, docs: 'Documentation', language: /^Language/ },
+  { code: 'de-DE', heading: /gehärtetes Basis-Image/, docs: 'Dokumentation', language: /^Sprache/ },
 ]
 
 for (const locale of locales) {
@@ -56,6 +56,31 @@ test('the color mode control switches to dark and keeps the choice', async ({ pa
   await expect(page.locator('html.dark')).toHaveCount(1)
   await page.reload()
   await expect(page.locator('html.dark')).toHaveCount(1)
+})
+
+test('the choice of the way and of the kind of site changes the examples and is kept', async ({ page }) => {
+  await page.goto('/en-US')
+  const way = page.getByLabel('How to use it')
+  await expect(page.getByText('COPY static-server.yaml').first()).toBeVisible()
+  // The page is prerendered: select again until the page has loaded and takes the choice.
+  await expect(async () => {
+    await way.selectOption('folder')
+    await expect(page.getByText('--volume "$PWD/public:/public:ro"').first()).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 15_000 })
+  await page.getByRole('tab', { name: 'Single page app' }).click()
+  await expect(page.getByText('mode: spa')).toBeVisible()
+  await expect(page.getByText('STATIC_SERVER_VAR_API_URL=https://api.example.com')).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('How to use it')).toHaveValue('folder')
+  await expect(page.getByRole('tab', { name: 'Single page app' })).toHaveAttribute('data-state', 'active')
+})
+
+test('the comparison section links to the page of the documentation', async ({ page }) => {
+  await page.goto('/en-US')
+  await expect(page.getByRole('link', { name: 'Read the comparison' })).toHaveAttribute(
+    'href',
+    /docs\.example\.com\/getting-started\/compare-with-other-servers/,
+  )
 })
 
 test('an unknown address answers 404 with the page of the site', async ({ page }) => {

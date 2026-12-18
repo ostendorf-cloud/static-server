@@ -15,9 +15,13 @@
     "light": "Light",
     "dark": "Dark"
   },
+  "copy": {
+    "label": "Copy to the clipboard",
+    "done": "Copied"
+  },
   "meta": {
-    "title": "static-server: a hardened file server for your site images",
-    "description": "Build a site once. static-server writes your addresses, base path and links into it when the container starts, and serves it from scratch with a strict content security policy. Apache-2.0."
+    "title": "static-server: a base image for static sites and single page apps",
+    "description": "A container base image that serves your built site from scratch as a non-root user. At start it writes the base path and your values into the files and sets a content security policy with hashes. Apache-2.0."
   },
   "nav": {
     "label": "Main",
@@ -26,104 +30,105 @@
     "repository": "Source repository on GitHub"
   },
   "hero": {
-    "title": "A file server for your site images, hardened by default",
-    "lead": "Build your site once. static-server writes your addresses, base path and links into it when the container starts, and serves it with a strict content security policy.",
+    "title": "A hardened base image for static sites",
+    "lead": "Build your site once. At start, static-server writes the base path and your values into the files and serves them with a content security policy that needs no unsafe-inline.",
     "start": "Read the documentation",
+    "compare": "Compare",
     "source": "View the source",
-    "note": "Apache-2.0. Runs from scratch as a non-root user.",
+    "note": "Apache-2.0. Built from scratch, runs as user 65532, has no shell.",
     "windowTitle": "An example site: its manifest and the output of the server",
     "manifestTitle": "static-server.yaml",
     "terminalTitle": "Terminal",
     "pictureAlt": "The manifest of an example site next to the output of static-server when it checks and starts the site"
   },
-  "guarantees": {
-    "eyebrow": "What it guarantees",
-    "title": "Hardened where it counts",
-    "intro": "Each statement below is tested. The documentation says how.",
+  "install": {
+    "label": "How to use it",
     "image": {
-      "title": "Little to attack",
-      "text": "The image is built from scratch and holds one binary. It has no shell and runs as user 65532."
+      "label": "Base image in a Containerfile",
+      "hint": "Copy your files and the manifest into your own image. The build fails when the site is wrong."
     },
-    "readonly": {
-      "title": "Read-only and unprivileged",
-      "text": "The server runs with a read-only file system, no capabilities and no new privileges. The checks of the repository start every example that way."
-    },
-    "offline": {
-      "title": "No calls to other servers",
-      "text": "The server never connects out. The checks run the examples without a network, and a test fails when code outside the health check can open a connection."
-    },
-    "files": {
-      "title": "Only your files",
-      "text": "A path cannot leave the site folder. Directories are never listed, hidden files answer 404, and a link follows the same rules as a file."
-    },
-    "policy": {
-      "title": "A policy without unsafe code",
-      "text": "Every page gets a content security policy with the hash of each inline script and style. It never allows unsafe-inline or unsafe-eval."
-    },
-    "values": {
-      "title": "Values stay values",
-      "text": "Each value has a type with plain ASCII rules. A value cannot add an element, an attribute or a script to a page."
-    },
-    "placeholders": {
-      "title": "No placeholder gets out",
-      "text": "The server reads every file for left placeholders and refuses to start when one stays. The check command finds the same problem while you build the image."
-    },
-    "limits": {
-      "title": "Limits for slow clients",
-      "text": "Headers, connections and the time of a response are limited. Only GET and HEAD work. When you turn TLS on, the server speaks TLS 1.3 only."
-    },
-    "link": "How each guarantee is tested"
+    "folder": {
+      "label": "Mounted folder with Podman or Docker",
+      "hint": "Try a site without a build. With Docker, write docker instead of podman."
+    }
   },
   "how": {
     "eyebrow": "How it works",
-    "title": "Build once, configure at start",
-    "intro": "One image of your site runs on its own host or below a path. You choose when the container starts.",
+    "title": "Build once, set values at start",
+    "intro": "The same image runs on its own host or below a path.",
     "step1": {
-      "title": "Build once",
-      "text": "Build the site with placeholders for the base path and for every value you want to set later."
+      "title": "Write placeholders",
+      "text": "Build the site with placeholders for the base path and for each value, such as the address of your docs."
     },
     "step2": {
-      "title": "Describe it",
-      "text": "Write a manifest that names the values, their types and what the policy may allow."
+      "title": "Describe the values",
+      "text": "static-server.yaml names each value and its type, and what the policy may allow."
     },
     "step3": {
       "title": "Check in the build",
-      "text": "Run static-server check in the image build. It fails when the manifest or a file is wrong."
+      "text": "The command static-server check fails the build on a bad manifest or a placeholder that is left."
     },
     "step4": {
       "title": "Set at start",
-      "text": "Set the public address and the values when the container starts. The server writes them into the files, in memory, before it hashes the inline code."
+      "text": "Pass the public URL and the values as environment variables. The server writes them into the files in memory, then hashes the inline code."
     }
   },
-  "compare": {
-    "eyebrow": "Other servers",
-    "title": "Good tools for other jobs",
-    "intro": "This is what we know of them, with a link to the source of each statement. Check it against their documentation before you decide.",
-    "swsName": "static-web-server",
-    "swsText": "A Rust server with compression, TLS, directory listing and configuration in a TOML file.",
-    "caddyName": "Caddy file_server",
-    "caddyText": "A general web server with a file module, configured in a Caddyfile.",
-    "nginxName": "nginx unprivileged",
-    "nginxText": "nginx that runs as a normal user. It keeps its PID file and temporary files in /tmp.",
-    "gostaticName": "goStatic",
-    "gostaticText": "A Go server on scratch with a file for custom headers and a fallback for single page apps. GPL-2.0.",
-    "darkhttpdName": "darkhttpd",
-    "darkhttpdText": "A single-threaded C server that can chroot and drop privileges.",
-    "ownTitle": "What static-server adds",
-    "ownText": "It writes run-time values and the base path into a site that was built once, hashes the inline code for the policy, and refuses to start when a placeholder is left.",
-    "notTitle": "What it does not do",
-    "notText": "It does not proxy, rewrite, redirect by rule, list directories or compress when a request arrives. It does not fetch certificates."
-  },
   "use": {
-    "eyebrow": "Use it",
-    "title": "Three lines in your Containerfile",
-    "intro": "Start from the image, copy your files and your manifest, and you are done. Pin a version and its digest.",
-    "windowTitle": "Containerfile",
+    "eyebrow": "Example",
+    "title": "A site and a single page app",
+    "intro": "The manifest lists the values of the site. The commands follow the way you chose at the top of the page.",
+    "variantLabel": "Kind of site",
+    "site": {
+      "label": "Prerendered site",
+      "text": "Unknown paths answer 404. This manifest names one value, docs_url."
+    },
+    "spa": {
+      "label": "Single page app",
+      "text": "Unknown paths fall back to index.html. The server writes the API address into config.json and allows it in the policy."
+    },
+    "startImage": "Build and start",
+    "startFolder": "Start from a folder",
     "link": "Your first site"
+  },
+  "guarantees": {
+    "eyebrow": "Hardening",
+    "title": "What the server allows and what it does not",
+    "intro": "Each statement has a test in the repository.",
+    "image": {
+      "title": "One binary",
+      "text": "The image is built from scratch. It has no shell and runs as user 65532."
+    },
+    "readonly": {
+      "title": "Read-only",
+      "text": "It runs with a read-only file system, no capabilities and no new privileges. The repository starts every example that way."
+    },
+    "offline": {
+      "title": "No outbound calls",
+      "text": "The server never connects out. The checks run the examples without a network."
+    },
+    "files": {
+      "title": "Only your files",
+      "text": "A path cannot leave the site folder. Directories are not listed, and hidden files answer 404."
+    },
+    "policy": {
+      "title": "No unsafe code in the policy",
+      "text": "Every page gets a content security policy with the hash of each inline script and style. It never allows unsafe-inline or unsafe-eval."
+    },
+    "limits": {
+      "title": "Limits",
+      "text": "Headers, connections and the time of a response are limited. Only GET and HEAD work."
+    },
+    "link": "How each statement is tested"
+  },
+  "compare": {
+    "eyebrow": "Comparison",
+    "title": "Next to nginx, Caddy and static-web-server",
+    "text": "The documentation compares static-server with nginx, Caddy, static-web-server and goStatic, row by row, with a source for every cell. It also says when one of the others is the better choice, for example for a reverse proxy or automatic certificates.",
+    "link": "Read the comparison"
   },
   "license": {
     "eyebrow": "License",
-    "title": "Open source under Apache-2.0",
+    "title": "Apache-2.0",
     "text": "Use it, change it and ship it in your own images. The source, the checks and the release workflow are in the repository.",
     "reportTitle": "Report a vulnerability",
     "reportText": "Write to security{'@'}ostendorf.cloud. Please do not open a public issue.",

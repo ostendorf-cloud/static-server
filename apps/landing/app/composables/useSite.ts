@@ -20,6 +20,7 @@ export function useSiteLinks() {
       docs: docsLink(settings, locale.value),
       start: docsLink(settings, locale.value, '/getting-started'),
       first: docsLink(settings, locale.value, '/getting-started/first-site'),
+      compare: docsLink(settings, locale.value, '/getting-started/compare-with-other-servers'),
       security: docsLink(settings, locale.value, '/concepts/security-model'),
       repository,
       license: repository ? `${repository}/blob/main/LICENSE` : null,

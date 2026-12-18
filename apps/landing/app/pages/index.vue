@@ -6,6 +6,7 @@ import { ogHeight, ogPath, ogWidth } from '../../shared/og'
 // The page is thin: it sets the head and lists the sections.
 const { t, locale } = useI18n()
 const settings = useSiteSettings()
+useStoredChoice()
 
 useHead(() =>
   buildHead({
@@ -27,10 +28,10 @@ useHead(() =>
 <template>
   <div>
     <HeroSection />
-    <GuaranteesSection />
     <HowSection />
-    <CompareSection />
     <UseSection />
+    <GuaranteesSection />
+    <CompareSection />
     <LicenseSection />
   </div>
 </template>

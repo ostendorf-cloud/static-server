@@ -8,7 +8,7 @@ const links = useSiteLinks()
 </script>
 
 <template>
-  <section aria-labelledby="license" class="border-t px-4 py-20 sm:px-6 sm:py-28">
+  <section aria-labelledby="license" class="band px-4 py-20 sm:px-6 sm:py-28">
     <div class="mx-auto grid max-w-6xl gap-12 lg:grid-cols-2 lg:gap-16">
       <div>
         <SectionHeading

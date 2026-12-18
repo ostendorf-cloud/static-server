@@ -13,7 +13,7 @@ const steps = [
 </script>
 
 <template>
-  <section aria-labelledby="how" class="border-t bg-muted/40 px-4 py-20 sm:px-6 sm:py-28">
+  <section aria-labelledby="how" class="band px-4 py-20 sm:px-6 sm:py-28">
     <SectionHeading
       id="how"
       :eyebrow="t('how.eyebrow')"

@@ -405,7 +405,7 @@ tasks:
       - python scripts/start_output.py
 
   landing:screenshots:
-    desc: Take screenshots of the landing page for review, in both languages and themes at 1440 and 360 pixels, into OUT. Serves the build with the real server
+    desc: Take screenshots of the landing page for review, in both languages and themes at 1440 and 390 pixels, into OUT. Serves the build with the real server
     deps: [build:landing, build:server, install:web-browsers]
     vars:
       OUT: '{{.OUT | default ".tmp/screenshots"}}'

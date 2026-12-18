@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The brand of static-server, the same tokens as the web app (apps/app/app/assets/css/app.css):
- * calm neutral grays and one restrained accent in a cool green-blue. They override the tokens
+ * calm neutral grays and one restrained accent in amber. They override the tokens
  * of the duxt layer. Keep the two files in step.
  */
 :root {
@@ -14,7 +14,7 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.21 0.005 250);
 
-  --primary: oklch(0.46 0.085 205);
+  --primary: oklch(0.52 0.13 55);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.968 0.003 250);
   --secondary-foreground: oklch(0.27 0.005 250);
@@ -26,16 +26,16 @@
 
   --border: oklch(0.92 0.003 250);
   --input: oklch(0.62 0.01 250);
-  --ring: oklch(0.46 0.085 205);
+  --ring: oklch(0.52 0.13 55);
 
   --sidebar: oklch(0.985 0.002 250);
   --sidebar-foreground: oklch(0.27 0.005 250);
-  --sidebar-primary: oklch(0.46 0.085 205);
+  --sidebar-primary: oklch(0.52 0.13 55);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.955 0.004 250);
   --sidebar-accent-foreground: oklch(0.21 0.005 250);
   --sidebar-border: oklch(0.92 0.003 250);
-  --sidebar-ring: oklch(0.46 0.085 205);
+  --sidebar-ring: oklch(0.52 0.13 55);
 }
 
 .dark {
@@ -46,7 +46,7 @@
   --popover: oklch(0.22 0.005 250);
   --popover-foreground: oklch(0.96 0.003 250);
 
-  --primary: oklch(0.78 0.1 195);
+  --primary: oklch(0.8 0.14 70);
   --primary-foreground: oklch(0.17 0.01 250);
   --secondary: oklch(0.26 0.005 250);
   --secondary-foreground: oklch(0.96 0.003 250);
@@ -58,14 +58,14 @@
 
   --border: oklch(0.3 0.005 250);
   --input: oklch(0.56 0.01 250);
-  --ring: oklch(0.78 0.1 195);
+  --ring: oklch(0.8 0.14 70);
 
   --sidebar: oklch(0.2 0.005 250);
   --sidebar-foreground: oklch(0.96 0.003 250);
-  --sidebar-primary: oklch(0.78 0.1 195);
+  --sidebar-primary: oklch(0.8 0.14 70);
   --sidebar-primary-foreground: oklch(0.17 0.01 250);
   --sidebar-accent: oklch(0.3 0.006 250);
   --sidebar-accent-foreground: oklch(0.96 0.003 250);
   --sidebar-border: oklch(0.3 0.005 250);
-  --sidebar-ring: oklch(0.78 0.1 195);
+  --sidebar-ring: oklch(0.8 0.14 70);
 }

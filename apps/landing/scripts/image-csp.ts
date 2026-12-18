@@ -92,7 +92,7 @@ try {
   await page.getByRole('button', { name: 'Language: English' }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
   await page.waitForURL(`**${base}/de-DE`)
-  await page.getByRole('heading', { level: 1, name: /Coding-Agenten/ }).waitFor({ timeout: 10_000 })
+  await page.getByRole('heading', { level: 1, name: /gehärtetes Basis-Image/ }).waitFor({ timeout: 10_000 })
   await page.getByRole('button', { name: /^Darstellung/ }).click()
   await page.getByRole('menuitemradio', { name: 'Dunkel' }).click()
   await page.locator('html.dark').waitFor({ timeout: 5_000 })
