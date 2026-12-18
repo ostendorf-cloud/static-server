@@ -79,7 +79,7 @@ LAYOUTS: dict[str, tuple[str, list[Expectation]]] = {
             Expectation(
                 "docs", "/docs/robots.txt", "Sitemap: https://example.com/docs/sitemap_index.xml"
             ),
-            Expectation("docs", "/", "/docs/getting-started/what-is-static-server"),
+            Expectation("docs", "/docs/", "/docs/getting-started/what-is-static-server"),
         ],
     ),
 }
@@ -121,6 +121,9 @@ def install_command(values_file: str) -> list[str]:
         "--create-namespace", "--wait", "--timeout", "180s",
         "--values", str(CHART / "ci" / values_file),
     ]  # fmt: skip
+    # The cluster has no Gateway API CRDs. The HTTPRoutes are checked by the unit tests and by
+    # kubeconform with the schemas of the CRDs.
+    command += ["--set", "httpRouteEnabled=false"]
     for component, image in (("landing", LANDING), ("docs", DOCS)):
         repository, _, tag = image.rpartition(":")
         command += [
@@ -195,6 +198,7 @@ def port_forward(component: str) -> Iterator[int]:
 
 
 def get(port: int, path: str) -> str:
+    """The body of an answer. A failing answer names the path."""
     deadline = time.monotonic() + 30
     while True:
         try:

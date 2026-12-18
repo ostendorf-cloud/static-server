@@ -27,6 +27,9 @@ class Commands(unittest.TestCase):
         self.assertIn("docs.imageTag=local", command)
         self.assertIn("landing.imageRepository=localhost/static-server-landing", command)
 
+    def test_the_install_leaves_out_the_httproutes_that_the_cluster_cannot_hold(self) -> None:
+        self.assertIn("httpRouteEnabled=false", chart_install.install_command("hosts-values.yaml"))
+
     def test_the_site_images_are_built_on_the_base_image(self) -> None:
         commands = chart_install.build_commands("podman")
         self.assertEqual(len(commands), 3)
