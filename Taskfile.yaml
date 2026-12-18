@@ -27,8 +27,8 @@ tasks:
       - check:docs-typecheck
       - check:fuzz
       - check:gitignore
-      - check:licence-headers
-      - check:licence-spdx
+      - check:license-headers
+      - check:license-spdx
       - check:go-lint
       - check:go-mod
       - check:go-test
@@ -183,15 +183,15 @@ tasks:
     cmds:
       - gitignore-sync check
 
-  check:licence-headers:
-    desc: Every source file starts with an SPDX line. The file set is scripts/licence_files.py
+  check:license-headers:
+    desc: Every source file starts with an SPDX line. The file set is scripts/license_files.py
     cmds:
-      - python scripts/check_licence_headers.py
+      - python scripts/check_license_headers.py
 
-  check:licence-spdx:
-    desc: The SPDX identifier of every source file is the licence in LICENSE
+  check:license-spdx:
+    desc: The SPDX identifier of every source file is the license in LICENSE
     cmds:
-      - python scripts/check_licence_spdx.py
+      - python scripts/check_license_spdx.py
 
   check:go-lint:
     desc: Lint and format check of the Go code
@@ -236,10 +236,10 @@ tasks:
       - golangci-lint fmt ./...
       - ruff format scripts tests
 
-  fix:licence-headers:
+  fix:license-headers:
     desc: Add the missing SPDX line to every source file, in the comment style of its type
     cmds:
-      - python scripts/check_licence_headers.py --fix
+      - python scripts/check_license_headers.py --fix
 
   gitignore:sync:
     desc: Render the managed region of the .gitignore again after a tool update

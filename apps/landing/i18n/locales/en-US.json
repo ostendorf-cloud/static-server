@@ -122,7 +122,7 @@
     "link": "Your first site"
   },
   "licence": {
-    "eyebrow": "Licence",
+    "eyebrow": "License",
     "title": "Open source under Apache-2.0",
     "text": "Use it, change it and ship it in your own images. The source, the checks and the release workflow are in the repository.",
     "reportTitle": "Report a vulnerability",
@@ -136,7 +136,7 @@
     "docs": "Documentation",
     "security": "Security model",
     "github": "GitHub",
-    "licenceLink": "Licence",
+    "licenceLink": "License",
     "legalLabel": "Legal",
     "imprint": "Imprint",
     "privacy": "Privacy",
