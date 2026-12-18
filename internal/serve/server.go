@@ -28,6 +28,9 @@ const (
 	// HealthPath answers while the process serves.
 	HealthPath = "/healthz"
 
+	// DefaultIdleTimeout is how long a keep-alive connection may wait for its next request.
+	DefaultIdleTimeout = 10 * time.Second
+
 	// HeaderLimit is the size of the request line and the headers together: 16 KiB. The Go server
 	// reads 4096 bytes more than MaxHeaderBytes, so the field takes that margin off.
 	HeaderLimit    = 16 << 10
@@ -304,7 +307,7 @@ func NewServer(addr string, h http.Handler, logger *slog.Logger) *http.Server {
 		Handler:           h,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		IdleTimeout:       DefaultIdleTimeout,
 		MaxHeaderBytes:    HeaderLimit - goHeaderMargin,
 		HTTP2:             &http.HTTP2Config{MaxConcurrentStreams: maxStreams},
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),

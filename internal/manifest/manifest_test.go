@@ -108,6 +108,11 @@ func TestParseRefuses(t *testing.T) {
 		{"limit too high", "limits:\n  max_connections: 1000000\n", "max_connections"},
 		{"limit floor too low", "limits:\n  response_timeout_floor: 1\n", "response_timeout_floor"},
 		{"limit rate negative", "limits:\n  min_rate: -1\n", "min_rate"},
+		{"idle timeout too long", "limits:\n  idle_timeout: 1000\n", "idle_timeout"},
+		{"idle timeout negative", "limits:\n  idle_timeout: -3\n", "idle_timeout"},
+		{"per client limit negative", "limits:\n  max_connections_per_client: -1\n", "max_connections_per_client"},
+		{"trusted proxy that is no address", "limits:\n  trusted_proxies: [proxy.example.com]\n", "trusted_proxies"},
+		{"trusted proxy with a bad network", "limits:\n  trusted_proxies: ['10.0.0.0/40']\n", "trusted_proxies"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -141,6 +146,14 @@ func TestSourceReference(t *testing.T) {
 func TestAllowedSources(t *testing.T) {
 	t.Parallel()
 	in := "csp:\n  allow_wildcard_hosts: true\n  connect: ['https://*.example.com', 'https://api.example.com:8443']\nheaders:\n  Access-Control-Allow-Origin: https://app.example.com\n"
+	if _, err := manifest.Parse(strings.NewReader(in)); err != nil {
+		t.Errorf("Parse: %v", err)
+	}
+}
+
+func TestTrustedProxiesTakeAddressesAndNetworks(t *testing.T) {
+	t.Parallel()
+	in := "limits:\n  trusted_proxies: ['10.0.0.0/8', '192.0.2.7', '2001:db8::/32']\n"
 	if _, err := manifest.Parse(strings.NewReader(in)); err != nil {
 		t.Errorf("Parse: %v", err)
 	}

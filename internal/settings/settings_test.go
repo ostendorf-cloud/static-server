@@ -4,6 +4,7 @@ package settings_test
 
 import (
 	"log/slog"
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -228,6 +229,25 @@ func TestHSTSAndLimitsHaveSafeDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s.HSTSIncludeSubdomains || s.MaxConnections != 5 || s.ResponseFloor.Seconds() != 7 || s.MinRate != 100<<10 {
+		t.Errorf("manifest values: %+v", s)
+	}
+}
+
+func TestConnectionLimitsHaveSafeDefaults(t *testing.T) {
+	t.Parallel()
+	s, err := load(t, "", nil, settings.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.MaxConnectionsPerClient != 100 || s.IdleTimeout.Seconds() != 10 || len(s.TrustedProxies) != 0 {
+		t.Errorf("defaults: %+v", s)
+	}
+	s, err = load(t, "limits: {max_connections_per_client: 7, idle_timeout: 3, trusted_proxies: ['10.0.0.0/8', '192.0.2.7']}\n", nil, settings.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.MaxConnectionsPerClient != 7 || s.IdleTimeout.Seconds() != 3 || len(s.TrustedProxies) != 2 ||
+		!s.TrustedProxies[1].Contains(netip.MustParseAddr("192.0.2.7")) {
 		t.Errorf("manifest values: %+v", s)
 	}
 }

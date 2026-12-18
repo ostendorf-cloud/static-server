@@ -18,8 +18,6 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/net/netutil"
-
 	"github.com/ostendorf-cloud/static-server/internal/health"
 	"github.com/ostendorf-cloud/static-server/internal/manifest"
 	"github.com/ostendorf-cloud/static-server/internal/metrics"
@@ -176,7 +174,10 @@ func serveSite(ctx context.Context, env map[string]string, p Process) error {
 	if s.MetricsAddr != "" {
 		m = metrics.New()
 	}
-	site := serve.NewServer(s.ListenAddr, serve.Handler(app, serve.OptionsOf(s), logger, m), logger)
+	limiter := serve.NewLimiter(s.MaxConnections, s.MaxConnectionsPerClient, s.TrustedProxies)
+	site := serve.NewServer(s.ListenAddr, limiter.Requests(serve.Handler(app, serve.OptionsOf(s), logger, m)), logger)
+	site.IdleTimeout = s.IdleTimeout
+	site.ConnState = limiter.ConnState
 	services := []service{{server: site}}
 	if s.TLSCertFile != "" {
 		reloader, err := tlsreload.New(s.TLSCertFile, s.TLSKeyFile, time.Now, logger)
@@ -187,8 +188,9 @@ func serveSite(ctx context.Context, env map[string]string, p Process) error {
 		services[0].tls = true
 	}
 	if m != nil {
-		services = append(services, service{server: serve.NewServer(s.MetricsAddr, serve.MetricsHandler(m.Mux()), logger)})
-		services[1].server.WriteTimeout = 30 * time.Second
+		metricsServer := serve.NewServer(s.MetricsAddr, serve.MetricsHandler(m.Mux()), logger)
+		metricsServer.WriteTimeout = 30 * time.Second
+		services = append(services, service{server: metricsServer})
 	}
 
 	var lc net.ListenConfig
@@ -201,12 +203,14 @@ func serveSite(ctx context.Context, env map[string]string, p Process) error {
 			}
 			return fmt.Errorf("listen on %s: %w", svc.server.Addr, err)
 		}
-		// The site port holds at most MaxConnections open connections. The metrics port has a small cap.
-		limit := s.MaxConnections
+		// The site port holds at most MaxConnections open connections, and the metrics port 16. A
+		// full port closes its longest idle connection to make room for a new one.
+		l := limiter
 		if svc.server != site {
-			limit = 16
+			l = serve.NewLimiter(16, 0, nil)
+			svc.server.ConnState = l.ConnState
 		}
-		running = append(running, serve.Service{Server: svc.server, Listener: netutil.LimitListener(ln, limit), TLS: svc.tls})
+		running = append(running, serve.Service{Server: svc.server, Listener: l.Listener(ln), TLS: svc.tls})
 	}
 	return serve.Run(ctx, logger, running...)
 }

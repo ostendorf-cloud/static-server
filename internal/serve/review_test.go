@@ -14,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/net/netutil"
-
 	"github.com/ostendorf-cloud/static-server/internal/manifest"
 	"github.com/ostendorf-cloud/static-server/internal/metrics"
 	"github.com/ostendorf-cloud/static-server/internal/serve"
@@ -251,43 +249,6 @@ func TestASlowReaderIsCut(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("a slow reader held the response for ten seconds")
-	}
-}
-
-func TestOpenConnectionsAreCapped(t *testing.T) {
-	t.Parallel()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := serve.NewServer("", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") }), slog.New(slog.NewJSONHandler(io.Discard, nil)))
-	go func() { _ = srv.Serve(netutil.LimitListener(ln, 2)) }()
-	t.Cleanup(func() { _ = srv.Close() })
-	var held []net.Conn
-	for range 2 {
-		c, err := net.Dial("tcp", ln.Addr().String())
-		if err != nil {
-			t.Fatal(err)
-		}
-		held = append(held, c)
-		if _, err := io.WriteString(c, "GET / HTTP/1.1\r\nHost: x\r\n"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Cleanup(func() {
-		for _, c := range held {
-			_ = c.Close()
-		}
-	})
-	third, err := net.Dial("tcp", ln.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = third.Close() }()
-	_, _ = io.WriteString(third, "GET / HTTP/1.1\r\nHost: x\r\n\r\n")
-	_ = third.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
-	if n, _ := third.Read(make([]byte, 16)); n != 0 {
-		t.Error("a third connection was served although the cap is two")
 	}
 }
 

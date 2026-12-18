@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
@@ -95,6 +96,14 @@ type Limits struct {
 	// MinRate is the slowest rate in KiB per second that a response is given time for. The
 	// time of a response is its size divided by this rate, at least the floor. The default is 32.
 	MinRate int `yaml:"min_rate"`
+	// MaxConnectionsPerClient is how many connections one client address may hold. The default is 100.
+	MaxConnectionsPerClient int `yaml:"max_connections_per_client"`
+	// TrustedProxies lists addresses or networks of proxies in front of the server. A connection from
+	// one of them is exempt from the per-address limit, and a request through it is limited by the
+	// last entry of X-Forwarded-For. Without the list the header is never read.
+	TrustedProxies []string `yaml:"trusted_proxies"`
+	// IdleTimeout is how long in seconds a keep-alive connection may wait for its next request. The default is 10.
+	IdleTimeout int `yaml:"idle_timeout"`
 }
 
 // The defaults of the limits.
@@ -102,6 +111,8 @@ const (
 	DefaultMaxConnections = 1000
 	DefaultResponseFloor  = 30
 	DefaultMinRate        = 32
+	DefaultPerClient      = 100
+	DefaultIdleTimeout    = 10
 )
 
 // Variable declares one value an operator may set.
@@ -342,9 +353,32 @@ func (m Manifest) validateLimits(fail func(string, ...any)) {
 	if l.ResponseTimeoutFloor != 0 && (l.ResponseTimeoutFloor < 5 || l.ResponseTimeoutFloor > 3600) {
 		fail("limits.response_timeout_floor: must be from 5 to 3600 seconds")
 	}
+	if l.MaxConnectionsPerClient != 0 && (l.MaxConnectionsPerClient < 1 || l.MaxConnectionsPerClient > 100000) {
+		fail("limits.max_connections_per_client: must be from 1 to 100000")
+	}
+	if l.IdleTimeout != 0 && (l.IdleTimeout < 1 || l.IdleTimeout > 600) {
+		fail("limits.idle_timeout: must be from 1 to 600 seconds")
+	}
+	for _, entry := range l.TrustedProxies {
+		if _, err := ParseTrusted(entry); err != nil {
+			fail("limits.trusted_proxies: %q is no IP address or network like 10.0.0.0/8", entry)
+		}
+	}
 	if l.MinRate != 0 && (l.MinRate < 1 || l.MinRate > 1048576) {
 		fail("limits.min_rate: must be from 1 to 1048576 KiB per second")
 	}
+}
+
+// ParseTrusted reads an address or a network of a trusted proxy.
+func ParseTrusted(entry string) (netip.Prefix, error) {
+	if prefix, err := netip.ParsePrefix(entry); err == nil {
+		return prefix.Masked(), nil
+	}
+	addr, err := netip.ParseAddr(entry)
+	if err != nil {
+		return netip.Prefix{}, err
+	}
+	return netip.PrefixFrom(addr, addr.BitLen()), nil
 }
 
 // SourceReference returns the variable a source of csp names, or "".
