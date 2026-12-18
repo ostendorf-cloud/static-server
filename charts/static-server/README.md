@@ -49,7 +49,7 @@ helm install static-server oci://ghcr.io/ostendorf-cloud/charts/static-server \
 | landing.behindTlsProxy | bool | `false` | A proxy ends TLS in front of the server. The server then sends `Strict-Transport-Security`. |
 | landing.docsUrl | string | `""` | Address of the documentation, for those links. Empty means the address of the enabled `docs` component, and no link when that is off. |
 | landing.enabled | bool | `true` | Deploy the landing page. |
-| landing.extraEnv | list | `[]` | Extra environment variables of the container, as a list of Kubernetes `env` entries. A name that the chart sets itself, such as `STATIC_SERVER_PUBLIC_URL`, fails the install. The security context of the pod and of the container is fixed: read-only root file system, user 65532, no capabilities, no privilege escalation and seccomp `RuntimeDefault`. |
+| landing.extraEnv | list | `[]` | Extra environment variables of the container, as a list of Kubernetes `env` entries. A name that the chart sets itself, any `STATIC_SERVER_` name except `STATIC_SERVER_VAR_*`, and `GODEBUG` fail the install. Use the values of the chart for these settings. The security context of the pod and of the container is fixed: read-only root file system, user 65532, no capabilities, no privilege escalation and seccomp `RuntimeDefault`. |
 | landing.imageDigest | string | `""` | Image digest, for example `sha256:...`. It wins over the tag. |
 | landing.imagePullPolicy | string | `"IfNotPresent"` | Image pull policy. |
 | landing.imageRepository | string | `"ghcr.io/ostendorf-cloud/static-server-landing"` | Image repository. |

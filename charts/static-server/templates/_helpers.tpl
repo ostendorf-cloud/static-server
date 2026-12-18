@@ -111,12 +111,14 @@ seccompProfile:
 STATIC_SERVER_LISTEN_ADDR STATIC_SERVER_PUBLIC_URL STATIC_SERVER_VAR_IMPRINT_URL STATIC_SERVER_VAR_PRIVACY_URL STATIC_SERVER_VAR_DOCS_URL STATIC_SERVER_VAR_REPOSITORY_URL STATIC_SERVER_METRICS_LISTEN_ADDR STATIC_SERVER_TLS_CERT_FILE STATIC_SERVER_TLS_KEY_FILE STATIC_SERVER_BEHIND_TLS_PROXY STATIC_SERVER_LOG_LEVEL STATIC_SERVER_DIR STATIC_SERVER_MANIFEST STATIC_SERVER_MODE
 {{- end }}
 
-{{/* Fails when extraEnv names a variable that the chart owns. Argument: the list. */}}
+{{/* Fails when extraEnv names a variable that the chart owns, any other setting of the server
+(STATIC_SERVER_ without VAR_) or GODEBUG. A value of a manifest variable (STATIC_SERVER_VAR_*) is
+allowed unless the chart sets it. Argument: the list. */}}
 {{- define "static-server.checkExtraEnv" -}}
 {{- $owned := splitList " " (include "static-server.ownedEnv" .) }}
 {{- range . }}
-{{- if has .name $owned }}
-{{- fail (printf "extraEnv: %s is set by the chart. Use its value of the chart instead" .name) }}
+{{- if or (has .name $owned) (and (hasPrefix "STATIC_SERVER_" .name) (not (hasPrefix "STATIC_SERVER_VAR_" .name))) (eq .name "GODEBUG") }}
+{{- fail (printf "extraEnv: %s is set by the chart or changes the server. Use the values of the chart instead" .name) }}
 {{- end }}
 {{- end }}
 {{- end }}
