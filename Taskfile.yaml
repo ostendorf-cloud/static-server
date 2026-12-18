@@ -1,0 +1,120 @@
+version: "3"
+
+vars:
+  # The container engine. Override it from the environment, for example ENGINE=docker.
+  ENGINE: '{{.ENGINE | default "podman"}}'
+  # Built into the binary and shown by `static-server version` and in the start log line.
+  VERSION: '{{.VERSION | default "dev"}}'
+  REVISION:
+    sh: git rev-parse --short=12 HEAD 2>/dev/null || echo unknown
+
+tasks:
+  check:
+    desc: Every check, in parallel
+    deps:
+      - check:fuzz
+      - check:gitignore
+      - check:go-lint
+      - check:go-test
+      - check:go-vuln
+      - check:image
+      - check:scripts-lint
+      - check:scripts-test
+
+  check:fuzz:
+    desc: Runs every fuzz test for a short fixed time. The tests also run as ordinary tests with their seeds in `go test`. A finding is a bug to fix, and its input becomes a seed
+    vars:
+      FUZZTIME: '{{.FUZZTIME | default "10s"}}'
+    cmds:
+      - for:
+          - {pkg: ./internal/value, target: FuzzParse}
+          - {pkg: ./internal/manifest, target: FuzzParse}
+          - {pkg: ./internal/settings, target: FuzzLoad}
+          - {pkg: ./internal/substitute, target: FuzzSubstitute}
+          - {pkg: ./internal/substitute, target: FuzzApply}
+          - {pkg: ./internal/csp, target: FuzzHashInline}
+          - {pkg: ./internal/serve, target: FuzzResolvePath}
+        cmd: go test {{.ITEM.pkg}} -run '^$' -fuzz '^{{.ITEM.target}}$' -fuzztime={{.FUZZTIME}}
+
+  check:gitignore:
+    desc: The .gitignore matches the stacks of its managed region
+    cmds:
+      - gitignore-sync check
+
+  check:go-lint:
+    desc: Lint and format check of the Go code
+    cmds:
+      - golangci-lint run --allow-parallel-runners ./...
+      - golangci-lint fmt --diff ./...
+
+  check:go-test:
+    desc: Go tests with the race detector
+    cmds:
+      - go test -race -count=2 ./...
+
+  check:go-vuln:
+    desc: Known vulnerabilities in the Go dependencies that the binary uses
+    cmds:
+      - govulncheck ./...
+
+  check:image:
+    desc: Builds the base image and the examples, and runs them read-only, without capabilities and without network. Needs a container engine
+    cmds:
+      - python scripts/image_check.py --engine {{.ENGINE}}
+
+  check:scripts-lint:
+    desc: Lint and format check of the Python scripts and their tests
+    cmds:
+      - ruff check scripts tests
+      - ruff format --check scripts tests
+
+  check:scripts-test:
+    desc: Unit tests of the Python scripts
+    cmds:
+      - python -m unittest discover -s tests
+
+  build:
+    desc: Build the binary into bin/
+    cmds:
+      - CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version={{.VERSION}} -X main.revision={{.REVISION}}" -o bin/static-server ./cmd/static-server
+
+  fmt:
+    desc: Format the Go code and the Python scripts
+    cmds:
+      - golangci-lint fmt ./...
+      - ruff format scripts tests
+
+  gitignore:sync:
+    desc: Render the managed region of the .gitignore again after a tool update
+    cmds:
+      - gitignore-sync sync
+
+  image:
+    desc: Build the base image as localhost/static-server:dev
+    cmds:
+      - "{{.ENGINE}} build --file build/static-server/Containerfile --build-arg VERSION={{.VERSION}} --build-arg REVISION={{.REVISION}} --tag localhost/static-server:dev ."
+
+  image:examples:
+    desc: Build the example images on the base image
+    deps: [image]
+    cmds:
+      - for: [site, spa]
+        cmd: "{{.ENGINE}} build --file build/examples/{{.ITEM}}/Containerfile --build-arg BASE=localhost/static-server:dev --tag localhost/static-server-example-{{.ITEM}}:dev build/examples/{{.ITEM}}"
+
+  release:next:
+    desc: Show the next version and the changelog that the commits since the last tag demand. Writes nothing
+    cmds:
+      - release-me next
+      - release-me changelog
+
+  release:verify:
+    desc: Check that RELEASE_TAG is a release tag on main. Runs only in the release workflow
+    cmds:
+      - python scripts/release.py verify
+
+  release:image:
+    desc: Build the release image for amd64 and arm64. With PUBLISH=true push it with SBOM and provenance and sign it. Needs RELEASE_TAG and REPO_OWNER
+    vars:
+      PUBLISH: '{{.PUBLISH | default "false"}}'
+    cmds:
+      - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}image
