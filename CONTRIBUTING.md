@@ -8,6 +8,8 @@ git config core.hooksPath hooks/git
 task install:web
 ```
 
+`task image` builds the base image as `localhost/static-server:dev`. `task image:examples` builds the two example sites on it.
+
 The commit hook needs `python3` on the path. You need a container engine for `check:image` and `check:chart-install`. The default is Podman. Set `ENGINE=docker` to use Docker for the chart install.
 
 The repository holds the server (`cmd`, `internal`), the landing page (`apps/landing`), the documentation app (`apps/docs`) with its pages in `docs/` and `docs/de/`, the images (`build/`) and the Helm chart (`charts/static-server`). `task dev:docs` serves the documentation on port 3100 and `task dev:landing` the landing page on port 3200.
