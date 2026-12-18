@@ -3,10 +3,12 @@
 package serve_test
 
 import (
+	"crypto/tls"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -140,9 +142,15 @@ func TestEveryAnswerCarriesTheSecurityHeaders(t *testing.T) {
 		method, target string
 		code           int
 	}{
-		{http.MethodGet, "/", 200}, {http.MethodGet, "/guide", 200}, {http.MethodGet, "/assets/app.abc123.js", 200},
-		{http.MethodGet, "/robots.txt", 200}, {http.MethodGet, "/missing", 404}, {http.MethodGet, "/missing.js", 404},
-		{http.MethodGet, "/.env", 404}, {http.MethodPost, "/", 405}, {http.MethodGet, "/healthz", 200},
+		{http.MethodGet, "/", 200},
+		{http.MethodGet, "/guide", 200},
+		{http.MethodGet, "/assets/app.abc123.js", 200},
+		{http.MethodGet, "/robots.txt", 200},
+		{http.MethodGet, "/missing", 404},
+		{http.MethodGet, "/missing.js", 404},
+		{http.MethodGet, "/.env", 404},
+		{http.MethodPost, "/", 405},
+		{http.MethodGet, "/healthz", 200},
 	} {
 		r := do(t, h, tt.method, tt.target, nil)
 		if r.Code != tt.code {
@@ -191,6 +199,18 @@ func TestStrictTransportSecurityBehindATLSProxy(t *testing.T) {
 	t.Parallel()
 	h := build(t, siteFiles(), "", map[string]string{"BEHIND_TLS_PROXY": "true"})
 	if got := get(t, h, "/").Header().Get("Strict-Transport-Security"); got != "max-age=31536000; includeSubDomains" {
+		t.Errorf("Strict-Transport-Security = %q", got)
+	}
+}
+
+func TestStrictTransportSecurityOverTLS(t *testing.T) {
+	t.Parallel()
+	h := build(t, siteFiles(), "", nil)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.TLS = &tls.ConnectionState{}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if got := rec.Header().Get("Strict-Transport-Security"); got != "max-age=31536000; includeSubDomains" {
 		t.Errorf("Strict-Transport-Security = %q", got)
 	}
 }

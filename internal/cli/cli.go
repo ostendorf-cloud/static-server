@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package cli wires the commands of the binary: serve, check, healthcheck and
+// version. Everything with logic lives in the packages it calls.
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ostendorf-cloud/static-server/internal/health"
+	"github.com/ostendorf-cloud/static-server/internal/manifest"
+	"github.com/ostendorf-cloud/static-server/internal/metrics"
+	"github.com/ostendorf-cloud/static-server/internal/serve"
+	"github.com/ostendorf-cloud/static-server/internal/settings"
+	"github.com/ostendorf-cloud/static-server/internal/tlsreload"
+)
+
+const usage = "usage: static-server <serve|check|healthcheck|version>"
+
+// Process is everything a run takes from its surroundings.
+type Process struct {
+	// Environ is the environment in the form of os.Environ.
+	Environ []string
+	Stdout  io.Writer
+	Stderr  io.Writer
+	// Version and Revision are set by the linker.
+	Version  string
+	Revision string
+}
+
+// Run executes the command in args and returns the exit code: 0 fine, 1 the
+// command failed, 2 wrong usage.
+func Run(ctx context.Context, args []string, p Process) int {
+	if len(args) != 1 || !slices.Contains([]string{"serve", "check", "healthcheck", "version"}, args[0]) {
+		_, _ = fmt.Fprintln(p.Stderr, usage)
+		return 2
+	}
+	if args[0] == "version" {
+		_, _ = fmt.Fprintf(p.Stdout, "static-server %s (%s)\n", p.Version, p.Revision)
+		return 0
+	}
+	env := settings.Environment(p.Environ)
+	var err error
+	switch args[0] {
+	case "healthcheck":
+		err = healthcheck(ctx, env)
+	case "check":
+		err = check(env, p.Stdout)
+	default:
+		err = serveSite(ctx, env, p)
+	}
+	if err != nil {
+		logger := slog.New(slog.NewJSONHandler(p.Stderr, nil))
+		logger.ErrorContext(ctx, "command failed", "command", args[0], "error", err)
+		return 1
+	}
+	return 0
+}
+
+func healthcheck(ctx context.Context, env map[string]string) error {
+	addr, useTLS, err := settings.ListenAddr(env)
+	if err != nil {
+		return fmt.Errorf("load settings: %w", err)
+	}
+	return health.Check(ctx, addr, useTLS)
+}
+
+// load reads the manifest and the settings. A manifest at the default path is
+// optional. One the operator named must exist.
+func load(env map[string]string, opts settings.Options) (settings.Settings, error) {
+	path, explicit := settings.ManifestPath(env)
+	var m manifest.Manifest
+	file, err := os.Open(path) //nolint:gosec // The operator names the manifest.
+	switch {
+	case err == nil:
+		defer func() { _ = file.Close() }()
+		if m, err = manifest.Parse(file); err != nil {
+			return settings.Settings{}, fmt.Errorf("manifest %s: %w", path, err)
+		}
+	case errors.Is(err, fs.ErrNotExist) && !explicit:
+		if m, err = manifest.Parse(strings.NewReader("")); err != nil {
+			return settings.Settings{}, fmt.Errorf("manifest: %w", err)
+		}
+	default:
+		return settings.Settings{}, fmt.Errorf("open the manifest: %w", err)
+	}
+	s, err := settings.Load(m, env, opts)
+	if err != nil {
+		return settings.Settings{}, fmt.Errorf("load settings: %w", err)
+	}
+	return s, nil
+}
+
+func newApp(s settings.Settings) (*serve.App, func(), error) {
+	root, err := os.OpenRoot(s.Dir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open the site directory: %w", err)
+	}
+	app, err := serve.NewApp(root.FS(), s)
+	if err != nil {
+		_ = root.Close()
+		return nil, nil, fmt.Errorf("prepare the site: %w", err)
+	}
+	return app, func() { _ = root.Close() }, nil
+}
+
+// check validates the manifest, the settings and every file without serving. A
+// required variable that is not set gets a sample value, because the check runs
+// while an image is built.
+func check(env map[string]string, out io.Writer) error {
+	s, err := load(env, settings.Options{Sample: true})
+	if err != nil {
+		return err
+	}
+	app, closeRoot, err := newApp(s)
+	if err != nil {
+		return err
+	}
+	defer closeRoot()
+	sum := app.Summary()
+	_, _ = fmt.Fprintf(out, "ok: mode %s, %d HTML documents, %d files with placeholders\n", mode(s), sum.Documents, sum.Substituted)
+	return nil
+}
+
+func mode(s settings.Settings) string {
+	if s.SPA {
+		return manifest.ModeSPA
+	}
+	return manifest.ModeSite
+}
+
+func serveSite(ctx context.Context, env map[string]string, p Process) error {
+	s, err := load(env, settings.Options{})
+	if err != nil {
+		return err
+	}
+	logger := slog.New(slog.NewJSONHandler(p.Stdout, &slog.HandlerOptions{Level: s.LogLevel}))
+	logger.InfoContext(ctx, "starting", "version", p.Version, "revision", p.Revision, "dir", s.Dir,
+		"mode", mode(s), "public_url", s.PublicURL, "tls", s.TLSCertFile != "", "metrics", s.MetricsAddr != "")
+
+	app, closeRoot, err := newApp(s)
+	if err != nil {
+		return err
+	}
+	defer closeRoot()
+
+	var m *metrics.Metrics
+	if s.MetricsAddr != "" {
+		m = metrics.New()
+	}
+	site := serve.NewServer(s.ListenAddr, serve.Handler(app, serve.OptionsOf(s), logger, m), logger)
+	services := []service{{server: site}}
+	if s.TLSCertFile != "" {
+		reloader, err := tlsreload.New(s.TLSCertFile, s.TLSKeyFile, time.Now, logger)
+		if err != nil {
+			return fmt.Errorf("prepare TLS: %w", err)
+		}
+		site.TLSConfig = serve.TLSConfig(reloader.GetCertificate)
+		services[0].tls = true
+	}
+	if m != nil {
+		services = append(services, service{server: serve.NewServer(s.MetricsAddr, m.Mux(), logger)})
+		services[1].server.WriteTimeout = 30 * time.Second
+	}
+
+	var lc net.ListenConfig
+	running := make([]serve.Service, 0, len(services))
+	for _, svc := range services {
+		ln, err := lc.Listen(ctx, "tcp", svc.server.Addr)
+		if err != nil {
+			for _, r := range running {
+				_ = r.Listener.Close()
+			}
+			return fmt.Errorf("listen on %s: %w", svc.server.Addr, err)
+		}
+		running = append(running, serve.Service{Server: svc.server, Listener: ln, TLS: svc.tls})
+	}
+	return serve.Run(ctx, logger, running...)
+}
+
+type service struct {
+	server *http.Server
+	tls    bool
+}

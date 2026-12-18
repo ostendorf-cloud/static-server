@@ -68,7 +68,7 @@ func TestParseRefuses(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, in, want string }{
 		{"unknown key", "moed: site\n", "field moed not found"},
-		{"unknown nested key", "variables:\n  a: {type: text, defualt: x}\n", "field defualt not found"},
+		{"unknown nested key", "variables:\n  a: {type: text, dflt: x}\n", "field dflt not found"},
 		{"second document", "mode: site\n---\nmode: spa\n", "more than one document"},
 		{"duplicate key", "mode: site\nmode: spa\n", "already defined"},
 		{"wrong type", "variables: [a]\n", "cannot unmarshal"},

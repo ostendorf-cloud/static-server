@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ostendorf-cloud/static-server/internal/cli"
+	"github.com/ostendorf-cloud/static-server/internal/token"
+)
+
+// site writes a site and a manifest into a temporary directory and returns the environment for them.
+func site(t *testing.T, manifest string, files map[string]string, extra ...string) []string {
+	t.Helper()
+	dir := t.TempDir()
+	public := filepath.Join(dir, "public")
+	for name, content := range files {
+		path := filepath.Join(public, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifestFile := filepath.Join(dir, "static-server.yaml")
+	if err := os.WriteFile(manifestFile, []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return append([]string{"PATH=/bin", "STATIC_SERVER_DIR=" + public, "STATIC_SERVER_MANIFEST=" + manifestFile}, extra...)
+}
+
+func run(ctx context.Context, t *testing.T, environ []string, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code = cli.Run(ctx, args, cli.Process{Environ: environ, Stdout: &out, Stderr: &errOut, Version: "1.2.3", Revision: "abc"})
+	return code, out.String(), errOut.String()
+}
+
+func TestUsageAndVersion(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{nil, {"serve", "now"}, {"unknown"}, {"--help"}} {
+		if code, _, stderr := run(t.Context(), t, nil, args...); code != 2 || !strings.Contains(stderr, "usage") {
+			t.Errorf("%v = %d %q, want 2 and the usage", args, code, stderr)
+		}
+	}
+	if code, out, _ := run(t.Context(), t, nil, "version"); code != 0 || out != "static-server 1.2.3 (abc)\n" {
+		t.Errorf("version = %d %q", code, out)
+	}
+}
+
+func TestCheck(t *testing.T) {
+	t.Parallel()
+	const manifest = "variables:\n  api_url: {type: url, required: true}\n  docs_url: {type: url}\n"
+	good := map[string]string{"index.html": `<a href="` + token.Value("docs_url") + `">d</a><script>x()</script>` + token.Base}
+	code, out, errOut := run(t.Context(), t, site(t, manifest, good), "check")
+	if code != 0 || !strings.Contains(out, "ok: mode site, 1 HTML documents, 1 files with placeholders") {
+		t.Errorf("check = %d %q %q", code, out, errOut)
+	}
+
+	for name, tt := range map[string]struct {
+		manifest string
+		files    map[string]string
+		extra    []string
+		want     string
+	}{
+		"leftover placeholder": {manifest, map[string]string{"index.html": token.Value("undeclared")}, nil, "left after substitution"},
+		"no index":             {manifest, map[string]string{"a.html": "x"}, nil, "index.html"},
+		"bad manifest":         {"mode: nope\n", good, nil, "mode"},
+		"unknown key":          {"moed: site\n", good, nil, "field moed"},
+		"bad value":            {manifest, good, []string{"STATIC_SERVER_VAR_DOCS_URL=javascript:x"}, "VAR_DOCS_URL"},
+		"undeclared variable":  {manifest, good, []string{"STATIC_SERVER_VAR_TYPO=x"}, "VAR_TYPO"},
+		"inline CR":            {manifest, map[string]string{"index.html": "<script>a\r\nb</script>"}, nil, "carriage return"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			code, _, errOut := run(t.Context(), t, site(t, tt.manifest, tt.files, tt.extra...), "check")
+			if code != 1 || !strings.Contains(errOut, tt.want) {
+				t.Errorf("check = %d %q, want 1 with %q", code, errOut, tt.want)
+			}
+		})
+	}
+}
+
+func TestAManifestThatIsNamedMustExist(t *testing.T) {
+	t.Parallel()
+	environ := []string{"STATIC_SERVER_DIR=" + t.TempDir(), "STATIC_SERVER_MANIFEST=/does/not/exist.yaml"}
+	if code, _, errOut := run(t.Context(), t, environ, "check"); code != 1 || !strings.Contains(errOut, "manifest") {
+		t.Errorf("check = %d %q", code, errOut)
+	}
+}
+
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	return ln.Addr().String()
+}
+
+func waitFor(t *testing.T, url string) *http.Response {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err == nil {
+			return resp
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the server did not answer %s: %v", url, err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// TestServeAndStop starts the server, calls it, its health check and its
+// metrics port, stops it the way SIGTERM does and expects exit code 0.
+func TestServeAndStop(t *testing.T) {
+	t.Parallel()
+	addr, metricsAddr := freeAddr(t), freeAddr(t)
+	environ := site(t, "robots: {noindex: true}\n", map[string]string{"index.html": "<p>hello</p>"},
+		"STATIC_SERVER_LISTEN_ADDR="+addr, "STATIC_SERVER_METRICS_LISTEN_ADDR="+metricsAddr)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan int, 1)
+	var out, errOut bytes.Buffer
+	go func() {
+		done <- cli.Run(ctx, []string{"serve"}, cli.Process{Environ: environ, Stdout: &out, Stderr: &errOut, Version: "1", Revision: "r"})
+	}()
+
+	resp := waitFor(t, "http://"+addr+"/")
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != 200 || string(body) != "<p>hello</p>" || resp.Header.Get("X-Robots-Tag") == "" {
+		t.Errorf("GET / = %d %q %v", resp.StatusCode, body, resp.Header)
+	}
+	if code, _, errOut := run(t.Context(), t, append(environ, "STATIC_SERVER_LISTEN_ADDR="+addr), "healthcheck"); code != 0 {
+		t.Errorf("healthcheck = %d %q", code, errOut)
+	}
+	metrics := waitFor(t, "http://"+metricsAddr+"/metrics")
+	text, _ := io.ReadAll(metrics.Body)
+	_ = metrics.Body.Close()
+	if !strings.Contains(string(text), "static_server_http_requests_total") {
+		t.Errorf("the metrics port has no request counter")
+	}
+
+	stop()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Errorf("exit code = %d, stderr %q", code, errOut.String())
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("the server did not stop")
+	}
+	if !strings.Contains(out.String(), `"msg":"shutting down"`) {
+		t.Errorf("the log has no shutdown line: %s", out.String())
+	}
+}
+
+func TestMetricsAreOffByDefault(t *testing.T) {
+	t.Parallel()
+	addr := freeAddr(t)
+	environ := site(t, "", map[string]string{"index.html": "x"}, "STATIC_SERVER_LISTEN_ADDR="+addr)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan int, 1)
+	go func() {
+		done <- cli.Run(ctx, []string{"serve"}, cli.Process{Environ: environ, Stdout: io.Discard, Stderr: io.Discard})
+	}()
+	first := waitFor(t, "http://"+addr+"/")
+	_ = first.Body.Close()
+	resp := waitFor(t, "http://"+addr+"/metrics")
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("/metrics on the site port = %d, want 404", resp.StatusCode)
+	}
+	stop()
+	<-done
+}
+
+func TestServeFailsOnBadSettings(t *testing.T) {
+	t.Parallel()
+	environ := site(t, "", map[string]string{"index.html": "x"}, "STATIC_SERVER_LISTEN_ADDR=nope")
+	if code, _, errOut := run(t.Context(), t, environ, "serve"); code != 1 || !strings.Contains(errOut, "LISTEN_ADDR") {
+		t.Errorf("serve = %d %q", code, errOut)
+	}
+}

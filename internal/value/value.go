@@ -56,9 +56,9 @@ func Parse(t Type, s string) (string, error) {
 	return "", fmt.Errorf("unknown type %q", t)
 }
 
-func plain(s string, max int) error {
-	if len(s) > max {
-		return fmt.Errorf("is longer than %d bytes", max)
+func plain(s string, limit int) error {
+	if len(s) > limit {
+		return fmt.Errorf("is longer than %d bytes", limit)
 	}
 	for _, c := range s {
 		if c == '%' || c > unicode.MaxASCII || c < 0x20 || c == 0x7f {
