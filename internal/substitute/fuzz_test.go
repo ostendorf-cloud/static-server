@@ -3,8 +3,10 @@
 package substitute_test
 
 import (
+	"io/fs"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/ostendorf-cloud/static-server/internal/substitute"
 	"github.com/ostendorf-cloud/static-server/internal/token"
@@ -64,23 +66,30 @@ func FuzzSubstitute(f *testing.F) {
 	})
 }
 
-// FuzzRemoveElements checks that the HTML rewriting never panics and never
-// returns a placeholder of an empty variable for any input document.
-func FuzzRemoveElements(f *testing.F) {
+// FuzzApply checks the guarantee that matters: for any document, Apply either fails or returns a
+// file without a placeholder, so none reaches a browser. A placeholder inside another one, which
+// becomes whole when the inner one is replaced, is the case that makes it worth fuzzing.
+func FuzzApply(f *testing.F) {
 	f.Add(`<a href="` + token.Value("x") + `">y</a><p>z</p>`)
 	f.Add(`<div data-ss-any="` + token.Value("x") + `"><div></div></div><img src="` + token.Value("x") + `">`)
 	f.Add("<a href=\"" + token.Value("x") + "\"><script>a</script>")
+	f.Add("https://__sh" + token.Value("x") + "s_x__.invalid")
+	f.Add("/__ss_base__/__ss_ba" + token.Base + "se__")
 	f.Fuzz(func(t *testing.T, doc string) {
-		out, err := substitute.Content("index.html", []byte(doc), substitute.Options{
-			Values: map[string]string{"origin": "https://example.com", "x": ""},
-		})
-		if err != nil {
-			return
-		}
-		if strings.Contains(string(out), token.Value("x")) && !strings.Contains(doc, "<script") && !strings.Contains(doc, "<style") &&
-			!strings.Contains(doc, "<!--") && !strings.Contains(doc, "<textarea") {
-			// An empty variable in plain markup is removed with its element or becomes an empty string.
-			t.Fatalf("the placeholder of an empty variable is left in %q", out)
+		for _, name := range []string{"index.html", "a.txt", "a.js"} {
+			over, err := substitute.Apply(fstest.MapFS{name: {Data: []byte(doc)}}, substitute.Options{
+				Values: map[string]string{"origin": "https://example.com", "x": ""},
+			})
+			if err != nil {
+				continue
+			}
+			data, err := fs.ReadFile(over, name)
+			if err != nil {
+				t.Fatalf("read %s: %v", name, err)
+			}
+			if left := token.Leftover(data); left != "" {
+				t.Fatalf("%s: the placeholder %q is left in %q", name, left, data)
+			}
 		}
 	})
 }
