@@ -50,6 +50,10 @@
     "folder": {
       "label": "Eingebundener Ordner mit Podman oder Docker",
       "hint": "Probiere eine Website ohne Build aus. Mit Docker schreibst du docker statt podman."
+    },
+    "brew": {
+      "label": "Homebrew unter macOS und Linux, ab 0.2.0",
+      "hint": "Betreibe den Server ohne Container. Version 0.2.0 ist die erste mit einer Binärdatei."
     }
   },
   "how": {
@@ -88,6 +92,7 @@
     },
     "startImage": "Bauen und starten",
     "startFolder": "Aus einem Ordner starten",
+    "startBrew": "Die Binärdatei starten",
     "link": "Deine erste Website"
   },
   "guarantees": {

@@ -61,4 +61,13 @@ describe('the snippets of the page', () => {
       })
     })
   }
+
+  for (const path of ['docs/02.guides/7.run-without-a-container.md', 'docs/de/02.guides/7.run-without-a-container.md']) {
+    it(`${path} has the install with Homebrew and the start of the binary`, () => {
+      const found = blocks(path)
+      expect(found).toContain(setup.brew)
+      expect(found).toContain(start.brew.site)
+      expect(found).toContain(start.brew.spa)
+    })
+  }
 })

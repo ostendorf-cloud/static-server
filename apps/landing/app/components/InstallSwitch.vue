@@ -6,8 +6,8 @@ import { setup, ways } from '../../content/snippets'
 // examples further down the page. The keys are written out, so the check for unused keys sees them.
 const { t } = useI18n()
 const { way } = useChoice()
-const labels = { image: 'install.image.label', folder: 'install.folder.label' } as const
-const hints = { image: 'install.image.hint', folder: 'install.folder.hint' } as const
+const labels = { image: 'install.image.label', folder: 'install.folder.label', brew: 'install.brew.label' } as const
+const hints = { image: 'install.image.hint', folder: 'install.folder.hint', brew: 'install.brew.hint' } as const
 </script>
 
 <template>
