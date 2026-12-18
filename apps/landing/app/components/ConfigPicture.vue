@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import manifest from '../../content/manifest.yaml?raw'
 import startOutput from '../../content/start-output.txt?raw'

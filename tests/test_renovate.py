@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Tests that Renovate finds the pinned image of the chart test in values.yaml."""
 
 import json

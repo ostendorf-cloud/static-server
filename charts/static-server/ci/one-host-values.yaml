@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # One host with paths: the landing page at the root and the documentation at /docs. Both
 # routing resources are on, metrics and the network policy are on.
 ingressEnabled: true

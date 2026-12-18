@@ -1,2 +1,3 @@
+# SPDX-License-Identifier: Apache-2.0
 # Both sites with the defaults of the chart. No Ingress and no HTTPRoute.
 imprintUrl: ""

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Everything the theme shows is data. The pages come from the docs folder at the root of the
 // repository, German pages from docs/de. The files of the logo are set in nuxt.config.ts, because
 // their address carries the base path of the site.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Tests of the search engine checks, on pages written for the test."""
 
 import struct

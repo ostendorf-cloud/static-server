@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { defineNuxtModule } from '@nuxt/kit'
 import { fixSitemaps, removePreviews } from '../build/sitemap-alternates'
 import { siteLocales } from '../site'

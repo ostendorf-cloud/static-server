@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Tests of the comparison between values.yaml, the schema and the reference pages."""
 
 import sys

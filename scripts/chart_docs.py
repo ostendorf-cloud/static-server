@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Checks that the reference of the chart values in the docs and the schema match values.yaml.
 
 The source is the table that helm-docs writes from values.yaml. The reference pages

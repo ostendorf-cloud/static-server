@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { defaultLocale, pageUrl, type Settings } from './settings'
 
 // The page at the root address. Every page of the site lives under a locale, so the root only

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Builds the base image and the two example images, and runs them as hardened as a user can.
 
 The check fails when an image has a shell, runs as root, lacks a label, does not start

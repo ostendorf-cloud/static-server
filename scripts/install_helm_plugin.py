@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Installs the helm-unittest plugin at a pinned version into a directory of the work area.
 
 The archive of the release is checked against a SHA-256 value written in this

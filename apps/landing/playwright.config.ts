@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { defineConfig, devices } from '@playwright/test'
 
 // The suite runs against the real server: `bin/static-server` serves the build with the
