@@ -1,0 +1,150 @@
+{
+  "app": {
+    "name": "static-server"
+  },
+  "a11y": {
+    "skip": "Skip to the content"
+  },
+  "preferences": {
+    "languageCurrent": "Language: {name}",
+    "theme": "Theme",
+    "themeCurrent": "Theme: {name}"
+  },
+  "theme": {
+    "system": "System",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "meta": {
+    "title": "static-server: a hardened file server for your site images",
+    "description": "Build a site once. static-server writes your addresses, base path and links into it when the container starts, and serves it from scratch with a strict content security policy. Apache-2.0."
+  },
+  "nav": {
+    "label": "Main",
+    "home": "static-server, to the top of the page",
+    "docs": "Documentation",
+    "repository": "Source repository on GitHub"
+  },
+  "hero": {
+    "title": "A file server for your site images, hardened by default",
+    "lead": "Build your site once. static-server writes your addresses, base path and links into it when the container starts, and serves it with a strict content security policy.",
+    "start": "Read the documentation",
+    "source": "View the source",
+    "note": "Apache-2.0. Runs from scratch as a non-root user.",
+    "windowTitle": "An example site: its manifest and the output of the server",
+    "manifestTitle": "static-server.yaml",
+    "terminalTitle": "Terminal",
+    "pictureAlt": "The manifest of an example site next to the output of static-server when it checks and starts the site"
+  },
+  "guarantees": {
+    "eyebrow": "What it guarantees",
+    "title": "Hardened where it counts",
+    "intro": "Each statement below is tested. The documentation says how.",
+    "image": {
+      "title": "Little to attack",
+      "text": "The image is built from scratch and holds one binary. It has no shell and runs as user 65532."
+    },
+    "readonly": {
+      "title": "Read-only and unprivileged",
+      "text": "The server runs with a read-only file system, no capabilities and no new privileges. The checks of the repository start every example that way."
+    },
+    "offline": {
+      "title": "No calls to other servers",
+      "text": "The server never connects out. The checks run the examples without a network, and a test fails when code outside the health check can open a connection."
+    },
+    "files": {
+      "title": "Only your files",
+      "text": "A path cannot leave the site folder. Directories are never listed, hidden files answer 404, and a link follows the same rules as a file."
+    },
+    "policy": {
+      "title": "A policy without unsafe code",
+      "text": "Every page gets a content security policy with the hash of each inline script and style. It never allows unsafe-inline or unsafe-eval."
+    },
+    "values": {
+      "title": "Values stay values",
+      "text": "Each value has a type with plain ASCII rules. A value cannot add an element, an attribute or a script to a page."
+    },
+    "placeholders": {
+      "title": "No placeholder gets out",
+      "text": "The server reads every file for left placeholders and refuses to start when one stays. The check command finds the same problem while you build the image."
+    },
+    "limits": {
+      "title": "Limits for slow clients",
+      "text": "Headers, connections and the time of a response are limited. Only GET and HEAD work. When you turn TLS on, the server speaks TLS 1.3 only."
+    },
+    "link": "How each guarantee is tested"
+  },
+  "how": {
+    "eyebrow": "How it works",
+    "title": "Build once, configure at start",
+    "intro": "One image of your site runs on its own host or below a path. You choose when the container starts.",
+    "step1": {
+      "title": "Build once",
+      "text": "Build the site with placeholders for the base path and for every value you want to set later."
+    },
+    "step2": {
+      "title": "Describe it",
+      "text": "Write a manifest that names the values, their types and what the policy may allow."
+    },
+    "step3": {
+      "title": "Check in the build",
+      "text": "Run static-server check in the image build. It fails when the manifest or a file is wrong."
+    },
+    "step4": {
+      "title": "Set at start",
+      "text": "Set the public address and the values when the container starts. The server writes them into the files, in memory, before it hashes the inline code."
+    }
+  },
+  "compare": {
+    "eyebrow": "Other servers",
+    "title": "Good tools for other jobs",
+    "intro": "This is what we know of them, with a link to the source of each statement. Check it against their documentation before you decide.",
+    "swsName": "static-web-server",
+    "swsText": "A Rust server with compression, TLS, directory listing and configuration in a TOML file.",
+    "caddyName": "Caddy file_server",
+    "caddyText": "A general web server with a file module, configured in a Caddyfile.",
+    "nginxName": "nginx unprivileged",
+    "nginxText": "nginx that runs as a normal user. It keeps its PID file and temporary files in /tmp.",
+    "gostaticName": "goStatic",
+    "gostaticText": "A Go server on scratch with a file for custom headers and a fallback for single page apps. GPL-2.0.",
+    "darkhttpdName": "darkhttpd",
+    "darkhttpdText": "A single-threaded C server that can chroot and drop privileges.",
+    "ownTitle": "What static-server adds",
+    "ownText": "It writes run-time values and the base path into a site that was built once, hashes the inline code for the policy, and refuses to start when a placeholder is left.",
+    "notTitle": "What it does not do",
+    "notText": "It does not proxy, rewrite, redirect by rule, list directories or compress when a request arrives. It does not fetch certificates."
+  },
+  "use": {
+    "eyebrow": "Use it",
+    "title": "Three lines in your Containerfile",
+    "intro": "Start from the image, copy your files and your manifest, and you are done. Pin a version and its digest.",
+    "windowTitle": "Containerfile",
+    "link": "Your first site"
+  },
+  "licence": {
+    "eyebrow": "Licence",
+    "title": "Open source under Apache-2.0",
+    "text": "Use it, change it and ship it in your own images. The source, the checks and the release workflow are in the repository.",
+    "reportTitle": "Report a vulnerability",
+    "reportText": "Write to security{'@'}ostendorf.cloud. Please do not open a public issue.",
+    "reportLink": "Send an email",
+    "sourceLink": "View the source"
+  },
+  "footer": {
+    "label": "Footer",
+    "licence": "Open source under the Apache License 2.0.",
+    "docs": "Documentation",
+    "security": "Security model",
+    "github": "GitHub",
+    "licenceLink": "Licence",
+    "legalLabel": "Legal",
+    "imprint": "Imprint",
+    "privacy": "Privacy",
+    "newTab": "(opens in a new tab)"
+  },
+  "error": {
+    "title": "This page does not exist",
+    "text": "The address is wrong or the page has moved.",
+    "home": "Go to the start page"
+  }
+}

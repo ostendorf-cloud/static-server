@@ -1,0 +1,21 @@
+mode: site
+
+variables:
+  docs_url: {type: url}
+  imprint_url: {type: url}
+  repository_url: {type: url, default: https://github.com/example/example}
+
+derived:
+  # The sitemap of the docs, only when the docs share the host of this site.
+  docs_sitemap: {of: docs_url, as: url, suffix: /sitemap.xml}
+
+# The origin in llms.txt stands for the origin and the base path.
+origin_with_base: [llms.txt]
+
+csp:
+  style_attributes: true
+
+cache:
+  immutable: [assets/]
+
+well_known: [security.txt]

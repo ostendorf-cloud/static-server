@@ -1,0 +1,7 @@
+$ static-server check
+ok: mode site, 3 HTML documents, 5 files with placeholders
+
+$ static-server serve
+{"time":"2026-12-18T08:00:15.957862324Z","level":"INFO","msg":"starting","version":"dev","revision":"dbd6bf152ef5","dir":"/public","mode":"site","public_url":"https://example.com/app","tls":false,"metrics":false}
+{"time":"2026-12-18T08:00:15.959525499Z","level":"INFO","msg":"listening","addr":"[::]:3000","tls":false}
+{"time":"2026-12-18T08:00:18.818108267Z","level":"INFO","msg":"shutting down"}

@@ -1,0 +1,150 @@
+{
+  "app": {
+    "name": "static-server"
+  },
+  "a11y": {
+    "skip": "Zum Inhalt springen"
+  },
+  "preferences": {
+    "languageCurrent": "Sprache: {name}",
+    "theme": "Darstellung",
+    "themeCurrent": "Darstellung: {name}"
+  },
+  "theme": {
+    "system": "System",
+    "light": "Hell",
+    "dark": "Dunkel"
+  },
+  "meta": {
+    "title": "static-server: ein gehärteter Dateiserver für deine Seiten-Images",
+    "description": "Baue eine Seite einmal. static-server schreibt beim Start des Containers deine Adressen, deinen Basispfad und deine Links hinein und liefert sie von scratch mit einer strengen Content Security Policy aus. Apache-2.0."
+  },
+  "nav": {
+    "label": "Hauptmenü",
+    "home": "static-server, zum Seitenanfang",
+    "docs": "Dokumentation",
+    "repository": "Quell-Repository auf GitHub"
+  },
+  "hero": {
+    "title": "Ein Dateiserver für deine Seiten-Images, standardmäßig gehärtet",
+    "lead": "Baue deine Seite einmal. static-server schreibt beim Start des Containers deine Adressen, deinen Basispfad und deine Links hinein und liefert sie mit einer strengen Content Security Policy aus.",
+    "start": "Dokumentation lesen",
+    "source": "Quellcode ansehen",
+    "note": "Apache-2.0. Läuft von scratch als Nutzer ohne Root-Rechte.",
+    "windowTitle": "Eine Beispielseite: ihr Manifest und die Ausgabe des Servers",
+    "manifestTitle": "static-server.yaml",
+    "terminalTitle": "Terminal",
+    "pictureAlt": "Das Manifest einer Beispielseite neben der Ausgabe von static-server, wenn er die Seite prüft und startet"
+  },
+  "guarantees": {
+    "eyebrow": "Was er garantiert",
+    "title": "Gehärtet, wo es zählt",
+    "intro": "Jede Aussage unten ist getestet. Die Dokumentation sagt, wie.",
+    "image": {
+      "title": "Wenig Angriffsfläche",
+      "text": "Das Image ist von scratch gebaut und enthält eine Binärdatei. Es hat keine Shell und läuft als Nutzer 65532."
+    },
+    "readonly": {
+      "title": "Schreibgeschützt und ohne Rechte",
+      "text": "Der Server läuft mit schreibgeschütztem Dateisystem, ohne Capabilities und ohne neue Rechte. Die Prüfungen des Repositorys starten jedes Beispiel so."
+    },
+    "offline": {
+      "title": "Keine Aufrufe anderer Server",
+      "text": "Der Server baut nie eine Verbindung nach außen auf. Die Prüfungen starten die Beispiele ohne Netzwerk, und ein Test scheitert, wenn Code außerhalb des Health-Checks eine Verbindung öffnen kann."
+    },
+    "files": {
+      "title": "Nur deine Dateien",
+      "text": "Ein Pfad kann den Seitenordner nicht verlassen. Verzeichnisse werden nie aufgelistet, versteckte Dateien antworten mit 404, und ein Link folgt denselben Regeln wie eine Datei."
+    },
+    "policy": {
+      "title": "Eine Policy ohne unsicheren Code",
+      "text": "Jede Seite bekommt eine Content Security Policy mit dem Hash jedes Inline-Skripts und Inline-Stils. Sie erlaubt nie unsafe-inline oder unsafe-eval."
+    },
+    "values": {
+      "title": "Werte bleiben Werte",
+      "text": "Jeder Wert hat einen Typ mit einfachen ASCII-Regeln. Ein Wert kann einer Seite kein Element, kein Attribut und kein Skript hinzufügen."
+    },
+    "placeholders": {
+      "title": "Kein Platzhalter kommt heraus",
+      "text": "Der Server liest jede Datei auf übrig gebliebene Platzhalter und startet nicht, wenn einer bleibt. Der Befehl check findet dasselbe Problem schon beim Bauen des Images."
+    },
+    "limits": {
+      "title": "Grenzen für langsame Clients",
+      "text": "Header, Verbindungen und die Zeit einer Antwort sind begrenzt. Nur GET und HEAD funktionieren. Schaltest du TLS ein, spricht der Server nur TLS 1.3."
+    },
+    "link": "Wie jede Garantie getestet wird"
+  },
+  "how": {
+    "eyebrow": "So funktioniert es",
+    "title": "Einmal bauen, beim Start einstellen",
+    "intro": "Ein Image deiner Seite läuft auf einem eigenen Host oder unter einem Pfad. Du wählst beim Start des Containers.",
+    "step1": {
+      "title": "Einmal bauen",
+      "text": "Baue die Seite mit Platzhaltern für den Basispfad und für jeden Wert, den du später setzen willst."
+    },
+    "step2": {
+      "title": "Beschreiben",
+      "text": "Schreibe ein Manifest, das die Werte, ihre Typen und die Erweiterungen der Policy nennt."
+    },
+    "step3": {
+      "title": "Im Build prüfen",
+      "text": "Starte static-server check im Image-Build. Der Befehl scheitert, wenn das Manifest oder eine Datei falsch ist."
+    },
+    "step4": {
+      "title": "Beim Start einstellen",
+      "text": "Setze die öffentliche Adresse und die Werte beim Start des Containers. Der Server schreibt sie im Speicher in die Dateien, bevor er den Inline-Code hasht."
+    }
+  },
+  "compare": {
+    "eyebrow": "Andere Server",
+    "title": "Gute Werkzeuge für andere Aufgaben",
+    "intro": "Das wissen wir über sie, mit einem Link zur Quelle jeder Aussage. Prüfe es in ihrer Dokumentation, bevor du dich entscheidest.",
+    "swsName": "static-web-server",
+    "swsText": "Ein Rust-Server mit Kompression, TLS, Verzeichnisliste und Konfiguration in einer TOML-Datei.",
+    "caddyName": "Caddy file_server",
+    "caddyText": "Ein allgemeiner Webserver mit Dateimodul, konfiguriert in einem Caddyfile.",
+    "nginxName": "nginx unprivileged",
+    "nginxText": "nginx, der als normaler Nutzer läuft. Er legt seine PID-Datei und seine temporären Dateien in /tmp ab.",
+    "gostaticName": "goStatic",
+    "gostaticText": "Ein Go-Server auf scratch mit einer Datei für eigene Header und einem Rückfall für Single-Page-Apps. GPL-2.0.",
+    "darkhttpdName": "darkhttpd",
+    "darkhttpdText": "Ein C-Server mit einem Thread, der chroot nutzen und Rechte abgeben kann.",
+    "ownTitle": "Was static-server hinzufügt",
+    "ownText": "Er schreibt Werte der Laufzeit und den Basispfad in eine einmal gebaute Seite, hasht den Inline-Code für die Policy und startet nicht, wenn ein Platzhalter übrig ist.",
+    "notTitle": "Was er nicht tut",
+    "notText": "Er ist kein Proxy, schreibt nichts um, leitet nicht per Regel weiter, listet keine Verzeichnisse auf und komprimiert nicht, wenn eine Anfrage eintrifft. Er besorgt keine Zertifikate."
+  },
+  "use": {
+    "eyebrow": "Benutzen",
+    "title": "Drei Zeilen in deinem Containerfile",
+    "intro": "Starte vom Image, kopiere deine Dateien und dein Manifest, fertig. Lege eine Version und ihren Digest fest.",
+    "windowTitle": "Containerfile",
+    "link": "Deine erste Seite"
+  },
+  "licence": {
+    "eyebrow": "Lizenz",
+    "title": "Open Source unter Apache-2.0",
+    "text": "Nutze es, ändere es und liefere es in deinen eigenen Images aus. Der Quellcode, die Prüfungen und der Release-Workflow liegen im Repository.",
+    "reportTitle": "Eine Schwachstelle melden",
+    "reportText": "Schreibe an security{'@'}ostendorf.cloud. Bitte eröffne kein öffentliches Issue.",
+    "reportLink": "E-Mail senden",
+    "sourceLink": "Quellcode ansehen"
+  },
+  "footer": {
+    "label": "Fußbereich",
+    "licence": "Open Source unter der Apache License 2.0.",
+    "docs": "Dokumentation",
+    "security": "Sicherheitsmodell",
+    "github": "GitHub",
+    "licenceLink": "Lizenz",
+    "legalLabel": "Rechtliches",
+    "imprint": "Impressum",
+    "privacy": "Datenschutz",
+    "newTab": "(öffnet in einem neuen Tab)"
+  },
+  "error": {
+    "title": "Diese Seite gibt es nicht",
+    "text": "Die Adresse ist falsch oder die Seite ist umgezogen.",
+    "home": "Zur Startseite"
+  }
+}
