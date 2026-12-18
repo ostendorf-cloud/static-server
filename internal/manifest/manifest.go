@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package manifest reads and validates the manifest of a site image: the file
+// that says what the site is and which values an operator may set.
+package manifest
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/ostendorf-cloud/static-server/internal/token"
+	"github.com/ostendorf-cloud/static-server/internal/value"
+)
+
+// MaxBytes is the largest manifest the server reads.
+const MaxBytes = 64 << 10
+
+// The modes of a site.
+const (
+	// ModeSite serves a set of real pages. A path that is no file answers 404.
+	ModeSite = "site"
+	// ModeSPA serves a single page app. A path without an extension that is no
+	// file answers the index.
+	ModeSPA = "spa"
+)
+
+// The forms of a derived value.
+const (
+	AsPath = "path"
+	AsURL  = "url"
+)
+
+// Manifest is the content of the manifest file.
+type Manifest struct {
+	// Mode is site or spa. The default is site.
+	Mode string `yaml:"mode"`
+	// Variables are the values an operator sets with STATIC_SERVER_VAR_<NAME>.
+	Variables map[string]Variable `yaml:"variables"`
+	// Derived are values that the server computes from a variable and from the
+	// public address.
+	Derived map[string]Derived `yaml:"derived"`
+	// OriginWithBase lists files in the root of the site whose origin placeholder
+	// stands for the origin and the base path.
+	OriginWithBase []string `yaml:"origin_with_base"`
+	// RuntimeConfig makes the server write a JSON file from some variables.
+	RuntimeConfig *RuntimeConfig `yaml:"runtime_config"`
+	// CSP extends the content security policy.
+	CSP CSP `yaml:"csp"`
+	// Robots sets the search engine headers.
+	Robots Robots `yaml:"robots"`
+	// Headers are extra headers of every answer.
+	Headers map[string]string `yaml:"headers"`
+	// WellKnown lists the names below /.well-known/ that the server may serve.
+	WellKnown []string `yaml:"well_known"`
+	// Cache sets which files are immutable.
+	Cache Cache `yaml:"cache"`
+}
+
+// Variable declares one value an operator may set.
+type Variable struct {
+	Type     value.Type `yaml:"type"`
+	Required bool       `yaml:"required"`
+	Default  string     `yaml:"default"`
+}
+
+// Derived declares a value computed from a variable of type url.
+type Derived struct {
+	// Of is the variable the value comes from.
+	Of string `yaml:"of"`
+	// As is path or url.
+	As string `yaml:"as"`
+	// Suffix is appended to the path or the address.
+	Suffix string `yaml:"suffix"`
+}
+
+// RuntimeConfig describes the generated JSON file.
+type RuntimeConfig struct {
+	// Path is where the file is served, for example /config.json.
+	Path string `yaml:"path"`
+	// Variables are the variables the file holds. An unset one is left out.
+	Variables []string `yaml:"variables"`
+}
+
+// CSP extends the content security policy with sources.
+type CSP struct {
+	// Connect lists the sources of connect-src besides 'self'.
+	Connect []string `yaml:"connect"`
+	// Img lists the sources of img-src besides 'self' and data:.
+	Img []string `yaml:"img"`
+	// WASM allows WebAssembly in script-src.
+	WASM bool `yaml:"wasm"`
+	// StyleAttributes allows the style attributes the pages hold, by hash.
+	StyleAttributes bool `yaml:"style_attributes"`
+}
+
+// Robots sets the search engine headers.
+type Robots struct {
+	// NoIndex sends X-Robots-Tag: noindex, nofollow on every answer.
+	NoIndex bool `yaml:"noindex"`
+}
+
+// Cache sets the cache rules of files below path prefixes.
+type Cache struct {
+	// Immutable lists prefixes of files that carry a content hash in their name.
+	Immutable []string `yaml:"immutable"`
+	// Revalidate lists prefixes inside an immutable one that are revalidated.
+	Revalidate []string `yaml:"revalidate"`
+}
+
+var (
+	wellKnownPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+	rootFilePattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	prefixPattern    = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._~-]*/)+$`)
+	suffixPattern    = regexp.MustCompile(`^(/[A-Za-z0-9][A-Za-z0-9._~-]*)+/?$`)
+	headerName       = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{0,63}$`)
+	reference        = regexp.MustCompile(`^\$\{([a-z][a-z0-9_]*)\}$`)
+)
+
+// protectedHeaders cannot be set in the manifest: the server owns them.
+var protectedHeaders = []string{
+	"allow", "cache-control", "connection", "content-encoding", "content-length", "content-security-policy",
+	"content-type", "cross-origin-opener-policy", "etag", "keep-alive", "last-modified", "referrer-policy",
+	"set-cookie", "strict-transport-security", "transfer-encoding", "vary", "x-content-type-options",
+	"x-request-id", "x-robots-tag",
+}
+
+const (
+	maxEntries = 16
+	maxHeader  = 1024
+)
+
+// Parse reads a manifest and validates it. An empty file is an empty manifest.
+// A key the server does not know, a second document and a value of the wrong
+// type are errors.
+func Parse(r io.Reader) (Manifest, error) {
+	data, err := io.ReadAll(io.LimitReader(r, MaxBytes+1))
+	if err != nil {
+		return Manifest{}, fmt.Errorf("read the manifest: %w", err)
+	}
+	if len(data) > MaxBytes {
+		return Manifest{}, fmt.Errorf("the manifest is larger than %d bytes", MaxBytes)
+	}
+	var m Manifest
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(&m); err != nil && !errors.Is(err, io.EOF) {
+		return Manifest{}, fmt.Errorf("parse the manifest: %w", err)
+	}
+	var extra yaml.Node
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		return Manifest{}, errors.New("the manifest has more than one document")
+	}
+	if m.Mode == "" {
+		m.Mode = ModeSite
+	}
+	if err := m.Validate(); err != nil {
+		return Manifest{}, err
+	}
+	return m, nil
+}
+
+// Validate checks every field and reports every problem at once.
+func (m Manifest) Validate() error {
+	var errs []error
+	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+
+	if m.Mode != ModeSite && m.Mode != ModeSPA {
+		fail("mode: must be %s or %s", ModeSite, ModeSPA)
+	}
+	for _, name := range sortedKeys(m.Variables) {
+		v := m.Variables[name]
+		if !token.NamePattern.MatchString(name) || name == token.NameOrigin || name == token.NameBase {
+			fail("variables.%s: the name must be lower case letters, digits and underscores, start with a letter and not be origin or base", name)
+		}
+		if !value.Valid(v.Type) {
+			fail("variables.%s.type: must be url, path or text", name)
+			continue
+		}
+		if v.Required && v.Default != "" {
+			fail("variables.%s: a required variable has no default", name)
+		}
+		if v.Default != "" {
+			if _, err := value.Parse(v.Type, v.Default); err != nil {
+				fail("variables.%s.default: %v", name, err)
+			}
+		}
+	}
+	for _, name := range sortedKeys(m.Derived) {
+		d := m.Derived[name]
+		_, clash := m.Variables[name]
+		if !token.NamePattern.MatchString(name) || name == token.NameOrigin || name == token.NameBase || clash {
+			fail("derived.%s: the name must be a free name like a variable name", name)
+		}
+		if v, ok := m.Variables[d.Of]; !ok || v.Type != value.URL {
+			fail("derived.%s.of: must name a variable of type url", name)
+		}
+		if d.As != AsPath && d.As != AsURL {
+			fail("derived.%s.as: must be path or url", name)
+		}
+		if d.Suffix != "" && !suffixPattern.MatchString(d.Suffix) {
+			fail("derived.%s.suffix: must be a path like /sitemap.xml", name)
+		}
+	}
+	for _, name := range m.OriginWithBase {
+		if !rootFilePattern.MatchString(name) {
+			fail("origin_with_base: %q must be the name of a file in the root of the site", name)
+		}
+	}
+	if rc := m.RuntimeConfig; rc != nil {
+		if _, err := value.ParsePath(rc.Path); err != nil || !strings.HasSuffix(rc.Path, ".json") {
+			fail("runtime_config.path: must be a path to a .json file like /config.json")
+		}
+		if len(rc.Variables) == 0 {
+			fail("runtime_config.variables: must name at least one variable")
+		}
+		seen := map[string]bool{}
+		for _, name := range rc.Variables {
+			if _, ok := m.Variables[name]; !ok {
+				fail("runtime_config.variables: %q is not a declared variable", name)
+			}
+			if seen[name] {
+				fail("runtime_config.variables: %q is listed twice", name)
+			}
+			seen[name] = true
+		}
+	}
+	m.validateSources(fail, "csp.connect", m.CSP.Connect)
+	m.validateSources(fail, "csp.img", m.CSP.Img)
+	for name, v := range m.Headers {
+		switch {
+		case !headerName.MatchString(name):
+			fail("headers.%s: not a header name", name)
+		case slices.Contains(protectedHeaders, strings.ToLower(name)):
+			fail("headers.%s: the server owns this header", name)
+		case len(v) > maxHeader || strings.IndexFunc(v, func(c rune) bool { return c < 0x20 || c > 0x7e }) >= 0 || token.ContainsMarker(v):
+			fail("headers.%s: the value must be printable ASCII of at most %d bytes", name, maxHeader)
+		}
+	}
+	for _, name := range m.WellKnown {
+		if !wellKnownPattern.MatchString(name) {
+			fail("well_known: %q is not a plain lower case name", name)
+		}
+	}
+	for _, list := range []struct {
+		key     string
+		entries []string
+	}{{"cache.immutable", m.Cache.Immutable}, {"cache.revalidate", m.Cache.Revalidate}} {
+		for _, p := range list.entries {
+			if !prefixPattern.MatchString(p) {
+				fail("%s: %q must be a path prefix like assets/ with plain segments and a trailing slash", list.key, p)
+			}
+		}
+	}
+	for _, p := range m.Cache.Revalidate {
+		if !slices.ContainsFunc(m.Cache.Immutable, func(i string) bool { return strings.HasPrefix(p, i) }) {
+			fail("cache.revalidate: %q is not inside an immutable prefix", p)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (m Manifest) validateSources(fail func(string, ...any), key string, sources []string) {
+	if len(sources) > maxEntries {
+		fail("%s: at most %d entries", key, maxEntries)
+	}
+	for _, s := range sources {
+		if s == "data:" || s == "blob:" {
+			continue
+		}
+		if match := reference.FindStringSubmatch(s); match != nil {
+			if v, ok := m.Variables[match[1]]; !ok || v.Type != value.URL {
+				fail("%s: %q must name a variable of type url", key, s)
+			}
+			continue
+		}
+		if _, err := value.ParseOrigin(s); err != nil {
+			fail("%s: %q must be an origin, data:, blob: or a reference like ${name}", key, s)
+		}
+	}
+}
+
+// SourceReference returns the variable a source of csp names, or "".
+func SourceReference(source string) string {
+	if match := reference.FindStringSubmatch(source); match != nil {
+		return match[1]
+	}
+	return ""
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}

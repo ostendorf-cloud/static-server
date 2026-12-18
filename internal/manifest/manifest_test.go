@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package manifest_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/ostendorf-cloud/static-server/internal/manifest"
+	"github.com/ostendorf-cloud/static-server/internal/value"
+)
+
+const full = `
+mode: spa
+variables:
+  api_url: {type: url, required: true}
+  docs_url: {type: url}
+  owner: {type: text, default: Example Org}
+  area: {type: path, default: /app}
+derived:
+  docs_sitemap: {of: docs_url, as: url, suffix: /sitemap.xml}
+origin_with_base: [llms.txt]
+runtime_config:
+  path: /config.json
+  variables: [api_url]
+csp:
+  connect: ["${api_url}", "https://api.example.com"]
+  img: [data:]
+  wasm: true
+  style_attributes: true
+robots: {noindex: true}
+headers:
+  Permissions-Policy: geolocation=()
+well_known: [security.txt]
+cache:
+  immutable: [assets/]
+  revalidate: [assets/builds/]
+`
+
+func TestParseFull(t *testing.T) {
+	t.Parallel()
+	m, err := manifest.Parse(strings.NewReader(full))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if m.Mode != manifest.ModeSPA || !m.Robots.NoIndex || m.Variables["api_url"].Type != value.URL ||
+		m.RuntimeConfig.Path != "/config.json" || m.Derived["docs_sitemap"].As != manifest.AsURL {
+		t.Errorf("unexpected manifest: %+v", m)
+	}
+}
+
+func TestEmptyManifestIsASite(t *testing.T) {
+	t.Parallel()
+	for _, in := range []string{"", "# only a comment\n"} {
+		m, err := manifest.Parse(strings.NewReader(in))
+		if err != nil {
+			t.Fatalf("Parse(%q): %v", in, err)
+		}
+		if diff := cmp.Diff(manifest.ModeSite, m.Mode); diff != "" {
+			t.Errorf("mode: %s", diff)
+		}
+	}
+}
+
+func TestParseRefuses(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, in, want string }{
+		{"unknown key", "moed: site\n", "field moed not found"},
+		{"unknown nested key", "variables:\n  a: {type: text, defualt: x}\n", "field defualt not found"},
+		{"second document", "mode: site\n---\nmode: spa\n", "more than one document"},
+		{"duplicate key", "mode: site\nmode: spa\n", "already defined"},
+		{"wrong type", "variables: [a]\n", "cannot unmarshal"},
+		{"bad mode", "mode: proxy\n", "mode: must be"},
+		{"bad type", "variables:\n  a: {type: int}\n", "type: must be url, path or text"},
+		{"reserved name", "variables:\n  origin: {type: url}\n", "not be origin or base"},
+		{"upper case name", "variables:\n  Docs: {type: url}\n", "lower case"},
+		{"bad default", "variables:\n  a: {type: url, default: 'javascript:x'}\n", "default"},
+		{"required with default", "variables:\n  a: {type: text, required: true, default: x}\n", "no default"},
+		{"derived of a text", "variables:\n  a: {type: text}\nderived:\n  b: {of: a, as: url}\n", "type url"},
+		{"derived form", "variables:\n  a: {type: url}\nderived:\n  b: {of: a, as: file}\n", "path or url"},
+		{"runtime config of an unknown variable", "runtime_config: {path: /c.json, variables: [x]}\n", "not a declared variable"},
+		{"runtime config path", "variables:\n  a: {type: text}\nruntime_config: {path: /c.js, variables: [a]}\n", ".json"},
+		{"csp source", "csp:\n  connect: ['*']\n", "must be an origin"},
+		{"csp reference", "csp:\n  connect: ['${x}']\n", "variable of type url"},
+		{"protected header", "headers:\n  Content-Security-Policy: default-src *\n", "owns this header"},
+		{"robots header", "headers:\n  X-Robots-Tag: all\n", "owns this header"},
+		{"header with newline", "headers:\n  X-A: \"a\\nb\"\n", "printable ASCII"},
+		{"well known path", "well_known: [../x]\n", "plain lower case name"},
+		{"cache prefix", "cache:\n  immutable: ['/a']\n", "path prefix"},
+		{"revalidate outside", "cache:\n  revalidate: [a/]\n", "not inside"},
+		{"origin with base path", "origin_with_base: [a/b.txt]\n", "root of the site"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := manifest.Parse(strings.NewReader(tt.in))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("Parse error = %v, want it to contain %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseRefusesALargeManifest(t *testing.T) {
+	t.Parallel()
+	in := "# " + strings.Repeat("a", manifest.MaxBytes) + "\n"
+	if _, err := manifest.Parse(strings.NewReader(in)); err == nil {
+		t.Error("Parse accepted a manifest over the size limit")
+	}
+}
+
+func TestSourceReference(t *testing.T) {
+	t.Parallel()
+	if got := manifest.SourceReference("${api_url}"); got != "api_url" {
+		t.Errorf("SourceReference = %q", got)
+	}
+	if got := manifest.SourceReference("https://example.com"); got != "" {
+		t.Errorf("SourceReference = %q, want none", got)
+	}
+}
