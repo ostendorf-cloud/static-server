@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -84,7 +85,13 @@ func realPath(fsys fs.FS, name string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if path.IsAbs(target) {
+		// A system writes the target of a link in its own form: Windows with backslashes and
+		// with drives. The names of the site use slashes, so the target is brought into that form
+		// first, and a target with a drive counts as absolute like one that starts at the root.
+		if filepath.IsAbs(target) || filepath.VolumeName(target) != "" {
+			return "", errors.New("a link with an absolute target")
+		}
+		if target = filepath.ToSlash(target); path.IsAbs(target) {
 			return "", errors.New("a link with an absolute target")
 		}
 		next := path.Join(path.Dir(current), target)
