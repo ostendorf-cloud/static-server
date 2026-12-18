@@ -45,7 +45,11 @@ for (const locale of locales) {
 
 test('the colour mode control switches to dark and keeps the choice', async ({ page }) => {
   await page.goto('/en-US')
-  await page.getByRole('button', { name: /^Theme/ }).click()
+  // The page is prerendered, so a click before the page has loaded opens nothing: try again until it does.
+  await expect(async () => {
+    await page.getByRole('button', { name: /^Theme/ }).click()
+    await expect(page.getByRole('menuitemradio', { name: 'Dark' })).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 15_000 })
   await page.getByRole('menuitemradio', { name: 'Dark' }).click()
   await expect(page.locator('html.dark')).toHaveCount(1)
   await page.reload()
