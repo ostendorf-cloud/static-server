@@ -50,6 +50,10 @@
     "folder": {
       "label": "Mounted folder with Podman or Docker",
       "hint": "Try a site without a build. With Docker, write docker instead of podman."
+    },
+    "brew": {
+      "label": "Homebrew on macOS and Linux, from 0.2.0",
+      "hint": "Run the server without a container. Version 0.2.0 is the first with a binary."
     }
   },
   "how": {
@@ -88,6 +92,7 @@
     },
     "startImage": "Build and start",
     "startFolder": "Start from a folder",
+    "startBrew": "Start the binary",
     "link": "Your first site"
   },
   "guarantees": {
