@@ -240,7 +240,9 @@ func (a *App) resolve(urlPath string) (string, bool) {
 	if !hiddenOK(name, a.wellKnown, false) || name == notFoundName {
 		return "", false
 	}
-	fallback := a.spa && name != wellKnownDir && !strings.HasPrefix(name, wellKnownDir+"/")
+	// A path under an immutable prefix (the files of a build with a hash in their name) is never a
+	// route of the app: a miss there is a real 404 in every mode.
+	fallback := a.spa && name != wellKnownDir && !strings.HasPrefix(name, wellKnownDir+"/") && !a.underImmutable(name)
 	switch {
 	case a.view.dirs[name]:
 		if target, ok := a.view.files[name+"/"+indexName]; ok {
@@ -254,6 +256,17 @@ func (a *App) resolve(urlPath string) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// underImmutable reports whether a path is below a prefix of the manifest that holds files with a
+// content hash in their name.
+func (a *App) underImmutable(name string) bool {
+	for _, prefix := range a.immutable {
+		if strings.HasPrefix(name+"/", prefix) || strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // cacheControl is long for files below an immutable prefix and revalidates

@@ -44,5 +44,5 @@ COPY build/landing/static-server.yaml /static-server.yaml
 # its default: set STATIC_SERVER_VAR_REPOSITORY_URL to an empty value to remove it.
 ENV STATIC_SERVER_VAR_REPOSITORY_URL=https://github.com/ostendorf-cloud/static-server
 
-# Fail the build when the manifest or a file is wrong.
-RUN ["/static-server", "check"]
+# Fail the build when the manifest or a file is wrong, or when the site ships a source map.
+RUN ["/static-server", "check", "--deny-source-maps"]

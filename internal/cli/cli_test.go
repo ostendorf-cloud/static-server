@@ -199,3 +199,28 @@ func TestServeFailsOnBadSettings(t *testing.T) {
 		t.Errorf("serve = %d %q", code, errOut)
 	}
 }
+
+func TestCheckCanRefuseSourceMaps(t *testing.T) {
+	t.Parallel()
+	for name, files := range map[string]map[string]string{
+		"a map file":      {"index.html": "<p>x</p>", "assets/app.js.map": "{}"},
+		"a comment":       {"index.html": "<p>x</p>", "assets/app.js": "a();\n//# sourceMappingURL=app.js.map"},
+		"a style comment": {"index.html": "<p>x</p>", "a.css": "p{}\n/*# sourceMappingURL=a.css.map */"},
+	} {
+		environ := site(t, "", files)
+		if code, _, errOut := run(t.Context(), t, environ, "check", "--deny-source-maps"); code != 1 || !strings.Contains(errOut, "source maps") {
+			t.Errorf("%s: check --deny-source-maps = %d %q", name, code, errOut)
+		}
+		// Without the option the check passes.
+		if code, _, errOut := run(t.Context(), t, environ, "check"); code != 0 {
+			t.Errorf("%s: plain check = %d %q", name, code, errOut)
+		}
+	}
+	environ := site(t, "", map[string]string{"index.html": "<p>x</p>", "app.js": "a();"})
+	if code, _, errOut := run(t.Context(), t, environ, "check", "--deny-source-maps"); code != 0 {
+		t.Errorf("a site without maps = %d %q", code, errOut)
+	}
+	if code, _, _ := run(t.Context(), t, environ, "serve", "--deny-source-maps"); code != 2 {
+		t.Errorf("the option belongs to check only: exit code %d", code)
+	}
+}

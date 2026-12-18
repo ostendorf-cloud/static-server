@@ -28,7 +28,7 @@ import (
 	"github.com/ostendorf-cloud/static-server/internal/tlsreload"
 )
 
-const usage = "usage: static-server <serve|check|healthcheck|version>"
+const usage = "usage: static-server <serve|check [--deny-source-maps]|healthcheck|version>"
 
 // Process is everything a run takes from its surroundings.
 type Process struct {
@@ -44,7 +44,8 @@ type Process struct {
 // Run executes the command in args and returns the exit code: 0 fine, 1 the
 // command failed, 2 wrong usage.
 func Run(ctx context.Context, args []string, p Process) int {
-	if len(args) != 1 || !slices.Contains([]string{"serve", "check", "healthcheck", "version"}, args[0]) {
+	denyMaps := len(args) == 2 && args[0] == "check" && args[1] == "--deny-source-maps"
+	if (len(args) != 1 && !denyMaps) || !slices.Contains([]string{"serve", "check", "healthcheck", "version"}, args[0]) {
 		_, _ = fmt.Fprintln(p.Stderr, usage)
 		return 2
 	}
@@ -58,7 +59,7 @@ func Run(ctx context.Context, args []string, p Process) int {
 	case "healthcheck":
 		err = healthcheck(ctx, env)
 	case "check":
-		err = check(env, p.Stdout)
+		err = check(env, p.Stdout, denyMaps)
 	default:
 		err = serveSite(ctx, env, p)
 	}
@@ -120,7 +121,7 @@ func newApp(s settings.Settings) (*serve.App, func(), error) {
 // check validates the manifest, the settings and every file without serving. A
 // required variable that is not set gets a sample value, because the check runs
 // while an image is built.
-func check(env map[string]string, out io.Writer) error {
+func check(env map[string]string, out io.Writer, denyMaps bool) error {
 	s, err := load(env, settings.Options{Sample: true})
 	if err != nil {
 		return err
@@ -130,6 +131,20 @@ func check(env map[string]string, out io.Writer) error {
 		return err
 	}
 	defer closeRoot()
+	if denyMaps {
+		root, err := os.OpenRoot(s.Dir)
+		if err != nil {
+			return fmt.Errorf("open the site directory: %w", err)
+		}
+		defer func() { _ = root.Close() }()
+		found, err := serve.SourceMaps(root.FS())
+		if err != nil {
+			return fmt.Errorf("look for source maps: %w", err)
+		}
+		if len(found) > 0 {
+			return fmt.Errorf("the site ships source maps: %s", strings.Join(found, ", "))
+		}
+	}
 	sum := app.Summary()
 	_, _ = fmt.Fprintf(out, "ok: mode %s, %d HTML documents, %d files with placeholders\n", mode(s), sum.Documents, sum.Substituted)
 	return nil

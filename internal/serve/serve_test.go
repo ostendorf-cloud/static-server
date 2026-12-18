@@ -281,3 +281,21 @@ func TestNewAppRefusesWhatIsNotASite(t *testing.T) {
 		}
 	}
 }
+
+func TestAMissUnderAnImmutablePrefixIsA404InEveryMode(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"site", "spa"} {
+		h := build(t, siteFiles(), "mode: "+mode+"\ncache:\n  immutable: [assets/]\n", nil)
+		for _, target := range []string{"/assets/missing", "/assets/missing/deeper", "/assets/builds", "/assets"} {
+			r := get(t, h, target)
+			if r.Code == http.StatusOK && strings.Contains(r.body, "<p>home</p>") {
+				t.Errorf("%s: GET %s answered the index", mode, target)
+			}
+		}
+	}
+	// Elsewhere the app still has its routes.
+	h := build(t, siteFiles(), "mode: spa\ncache:\n  immutable: [assets/]\n", nil)
+	if r := get(t, h, "/some/route"); !strings.Contains(r.body, "<p>home</p>") {
+		t.Errorf("a route of the app lost its fallback: %d", r.Code)
+	}
+}

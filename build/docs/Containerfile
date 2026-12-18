@@ -41,5 +41,5 @@ COPY build/docs/static-server.yaml /static-server.yaml
 
 # Set STATIC_SERVER_PUBLIC_URL when you start the container. Without it the site answers on
 # http://localhost:3000.
-# Fail the build when the manifest or a file is wrong.
-RUN ["/static-server", "check"]
+# Fail the build when the manifest or a file is wrong, or when the site ships a source map.
+RUN ["/static-server", "check", "--deny-source-maps"]

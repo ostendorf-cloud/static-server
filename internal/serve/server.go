@@ -28,7 +28,10 @@ const (
 	// HealthPath answers while the process serves.
 	HealthPath = "/healthz"
 
-	maxHeaderBytes = 16 << 10
+	// HeaderLimit is the size of the request line and the headers together: 16 KiB. The Go server
+	// reads 4096 bytes more than MaxHeaderBytes, so the field takes that margin off.
+	HeaderLimit    = 16 << 10
+	goHeaderMargin = 4096
 	headerRequest  = "X-Request-ID"
 	hstsValue      = "max-age=31536000"
 	hstsSubdomain  = "; includeSubDomains"
@@ -302,7 +305,7 @@ func NewServer(addr string, h http.Handler, logger *slog.Logger) *http.Server {
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    maxHeaderBytes,
+		MaxHeaderBytes:    HeaderLimit - goHeaderMargin,
 		HTTP2:             &http.HTTP2Config{MaxConcurrentStreams: maxStreams},
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}

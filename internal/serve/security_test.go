@@ -3,7 +3,9 @@
 package serve_test
 
 import (
+	"bufio"
 	"crypto/tls"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -299,5 +301,54 @@ func TestHealthAnswersAtTheRootAndBelowTheBasePath(t *testing.T) {
 		if r := get(t, h, target); r.Code != http.StatusOK || r.body != `{"status":"ok"}` {
 			t.Errorf("GET %s = %d %q", target, r.Code, r.body)
 		}
+	}
+}
+
+// rawStatus sends a request whose request line and headers have exactly total bytes, and returns the status.
+func rawStatus(t *testing.T, addr string, total int) int {
+	t.Helper()
+	const lineAndHost = "GET / HTTP/1.1\r\nHost: x\r\nX-Pad: "
+	const end = "\r\n\r\n"
+	pad := total - len(lineAndHost) - len(end)
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := io.WriteString(conn, lineAndHost+strings.Repeat("a", pad)+end); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil {
+		t.Fatalf("no answer for %d bytes: %v", total, err)
+	}
+	var status int
+	if _, err := fmt.Sscanf(line, "HTTP/1.1 %d", &status); err != nil {
+		t.Fatalf("bad status line %q", line)
+	}
+	return status
+}
+
+// The request line and the headers together have 16 KiB, as the documentation says: 16 KiB passes,
+// one byte more answers 431.
+func TestTheHeaderLimitIsExactlyTheDocumentedOne(t *testing.T) {
+	t.Parallel()
+	h := build(t, siteFiles(), "", nil)
+	srv := serve.NewServer("", h, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	if got := rawStatus(t, ln.Addr().String(), serve.HeaderLimit); got != http.StatusOK {
+		t.Errorf("%d bytes answered %d, want 200", serve.HeaderLimit, got)
+	}
+	if got := rawStatus(t, ln.Addr().String(), serve.HeaderLimit+1); got != http.StatusRequestHeaderFieldsTooLarge {
+		t.Errorf("%d bytes answered %d, want 431", serve.HeaderLimit+1, got)
+	}
+	if got := rawStatus(t, ln.Addr().String(), 100); got != http.StatusOK {
+		t.Errorf("a small request answered %d", got)
 	}
 }
