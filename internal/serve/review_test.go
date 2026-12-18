@@ -67,7 +67,7 @@ func onDisk(t testing.TB, dir, manifestText string, env map[string]string) http.
 	if err != nil {
 		t.Fatalf("NewApp: %v", err)
 	}
-	return serve.Handler(app, serve.OptionsOf(s), slog.New(slog.NewJSONHandler(io.Discard, nil)), nil)
+	return serve.Handler(app, serve.OptionsOf(s), slog.New(slog.DiscardHandler), nil)
 }
 
 func TestALinkInTheTreeFollowsEveryRule(t *testing.T) {
@@ -179,7 +179,7 @@ func TestHSTSIncludeSubdomainsIsASetting(t *testing.T) {
 func TestTheMetricsPortHasHeaders(t *testing.T) {
 	t.Parallel()
 	rec := httptest.NewRecorder()
-	serve.MetricsHandler(metrics.New().Mux()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	serve.MetricsHandler(metrics.New().Mux()).ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
 	for name, want := range map[string]string{
 		"Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'", "X-Content-Type-Options": "nosniff",
 		"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
@@ -192,7 +192,7 @@ func TestTheMetricsPortHasHeaders(t *testing.T) {
 		t.Error("the metrics answer has no content")
 	}
 	notFound := httptest.NewRecorder()
-	serve.MetricsHandler(metrics.New().Mux()).ServeHTTP(notFound, httptest.NewRequest(http.MethodGet, "/other", nil))
+	serve.MetricsHandler(metrics.New().Mux()).ServeHTTP(notFound, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/other", nil))
 	if notFound.Header().Get("Content-Security-Policy") == "" {
 		t.Error("an error answer of the metrics port has no headers")
 	}
@@ -200,7 +200,7 @@ func TestTheMetricsPortHasHeaders(t *testing.T) {
 
 func TestHTTP2StreamsAreLimited(t *testing.T) {
 	t.Parallel()
-	srv := serve.NewServer(":0", http.NotFoundHandler(), slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	srv := serve.NewServer(":0", http.NotFoundHandler(), slog.New(slog.DiscardHandler))
 	if srv.HTTP2 == nil || srv.HTTP2.MaxConcurrentStreams <= 0 || srv.HTTP2.MaxConcurrentStreams > 250 {
 		t.Errorf("HTTP2 = %+v", srv.HTTP2)
 	}
@@ -225,7 +225,7 @@ func TestASlowReaderIsCut(t *testing.T) {
 		failed <- 0
 	})
 	addr := handlerWithLimits(t, handler, 300*time.Millisecond, 128<<20)
-	conn, err := net.Dial("tcp", addr)
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,11 +256,11 @@ func TestASlowReaderIsCut(t *testing.T) {
 func handlerWithLimits(t *testing.T, inner http.Handler, floor time.Duration, rate int) string {
 	t.Helper()
 	wrapped := serve.WithResponseLimits(inner, floor, rate)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := serve.NewServer("", wrapped, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	srv := serve.NewServer("", wrapped, slog.New(slog.DiscardHandler))
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return ln.Addr().String()

@@ -3,7 +3,6 @@
 package serve_test
 
 import (
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -35,7 +34,7 @@ func build(t testing.TB, files fstest.MapFS, manifestText string, env map[string
 	if err != nil {
 		t.Fatalf("NewApp: %v", err)
 	}
-	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	logger := slog.New(slog.DiscardHandler)
 	return serve.Handler(app, serve.OptionsOf(s), logger, nil)
 }
 
@@ -46,7 +45,7 @@ type response struct {
 
 func do(t testing.TB, h http.Handler, method, target string, headers map[string]string) response {
 	t.Helper()
-	req := httptest.NewRequest(method, target, nil)
+	req := httptest.NewRequestWithContext(t.Context(), method, target, nil)
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}

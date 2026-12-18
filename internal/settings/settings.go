@@ -388,9 +388,9 @@ func sample(t value.Type) string {
 		return "https://sample.example.com"
 	case value.Path:
 		return "/sample"
-	default:
-		return "sample"
+	case value.Text:
 	}
+	return "sample"
 }
 
 // derive computes a derived value. It is empty unless the variable is set and is on the origin of the site.

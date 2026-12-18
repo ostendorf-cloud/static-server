@@ -11,7 +11,6 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
-	"io"
 	"log/slog"
 	"math/big"
 	"net"
@@ -82,7 +81,7 @@ func TestTheCertificateIsReloadedWhenTheFilesChange(t *testing.T) {
 	start := time.Now()
 	writePair(t, certFile, keyFile, "first.example.com", start)
 	clk := &clock{now: start}
-	r, err := tlsreload.New(certFile, keyFile, clk.Now, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	r, err := tlsreload.New(certFile, keyFile, clk.Now, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -126,7 +125,7 @@ func TestTheCertificateIsReloadedWhenTheFilesChange(t *testing.T) {
 func TestNewFailsForBadFiles(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	logger := slog.New(slog.DiscardHandler)
 	if _, err := tlsreload.New(filepath.Join(dir, "no.crt"), filepath.Join(dir, "no.key"), time.Now, logger); err == nil {
 		t.Error("New accepted missing files")
 	}
@@ -144,17 +143,17 @@ func TestOnlyTLS13IsSpoken(t *testing.T) {
 	dir := t.TempDir()
 	certFile, keyFile := filepath.Join(dir, "tls.crt"), filepath.Join(dir, "tls.key")
 	writePair(t, certFile, keyFile, "127.0.0.1", time.Now())
-	r, err := tlsreload.New(certFile, keyFile, time.Now, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	r, err := tlsreload.New(certFile, keyFile, time.Now, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
-	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	logger := slog.New(slog.DiscardHandler)
 	srv := serve.NewServer("", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		_ = req
 	}), logger)
 	srv.TLSConfig = serve.TLSConfig(r.GetCertificate)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +198,7 @@ func TestAReplacementWithTheSameSizeAndTimeIsSeen(t *testing.T) {
 	stamp := time.Now().Add(-time.Hour)
 	writePair(t, certFile, keyFile, "first.example.com", stamp)
 	clk := &clock{now: time.Now()}
-	r, err := tlsreload.New(certFile, keyFile, clk.Now, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	r, err := tlsreload.New(certFile, keyFile, clk.Now, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +221,7 @@ func TestAHandshakeDoesNotWaitForAReload(t *testing.T) {
 	certFile, keyFile := filepath.Join(dir, "tls.crt"), filepath.Join(dir, "tls.key")
 	writePair(t, certFile, keyFile, "first.example.com", time.Now())
 	clk := &clock{now: time.Now()}
-	r, err := tlsreload.New(certFile, keyFile, clk.Now, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	r, err := tlsreload.New(certFile, keyFile, clk.Now, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,7 +19,7 @@ func TestScrape(t *testing.T) {
 	m.Observe(metrics.KindNotFound, 404, time.Millisecond)
 
 	rec := httptest.NewRecorder()
-	m.Mux().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	m.Mux().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
 	body := rec.Body.String()
 	for _, want := range []string{
 		`static_server_http_requests_total{kind="index",status="200"} 1`,
@@ -51,7 +51,7 @@ func TestOnlyMetricsIsServed(t *testing.T) {
 		{http.MethodPost, "/metrics", http.StatusMethodNotAllowed},
 	} {
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.path, nil))
+		mux.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), tt.method, tt.path, nil))
 		if rec.Code != tt.want {
 			t.Errorf("%s %s = %d, want %d", tt.method, tt.path, rec.Code, tt.want)
 		}

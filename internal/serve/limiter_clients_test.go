@@ -195,7 +195,7 @@ func forwardedStatus(t *testing.T, l *serve.Limiter, forwarded []string, last st
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			req := httptest.NewRequest(http.MethodGet, "/hold", nil)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/hold", nil)
 			req.RemoteAddr = "192.0.2.10:5555"
 			if f != "" {
 				req.Header.Set("X-Forwarded-For", f)
@@ -206,7 +206,7 @@ func forwardedStatus(t *testing.T, l *serve.Limiter, forwarded []string, last st
 	for range forwarded {
 		<-entered
 	}
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	req.RemoteAddr = "192.0.2.10:5556"
 	if last != "" {
 		req.Header.Set("X-Forwarded-For", last)
