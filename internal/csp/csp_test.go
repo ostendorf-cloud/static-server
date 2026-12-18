@@ -107,6 +107,21 @@ func TestDocuments(t *testing.T) {
 	}
 }
 
+// A browser ignores the slash of <script/> and runs the code that follows, so the tokenizer and the
+// browser would disagree about what to hash.
+func TestHashInlineRefusesASelfClosingScriptOrStyle(t *testing.T) {
+	t.Parallel()
+	for _, doc := range []string{"<script/>alert(1)", "<sCript/>0", "<style/>p{}", "<script src=x />", "<p>a</p><SCRIPT />b"} {
+		if _, err := csp.HashInline(strings.NewReader(doc), false); err == nil {
+			t.Errorf("HashInline accepted %q", doc)
+		}
+	}
+	// Other self-closing tags stay fine.
+	if _, err := csp.HashInline(strings.NewReader("<br/><img src=x />"), false); err != nil {
+		t.Errorf("a self-closing void tag: %v", err)
+	}
+}
+
 func TestHashInlineRefusesANullByte(t *testing.T) {
 	t.Parallel()
 	for _, doc := range []string{"<script>a\x00b</script>", "<style>p{\x00}</style>"} {
