@@ -1,0 +1,161 @@
+suite: the test pods request the Service
+templates:
+  - templates/tests/test-health.yaml
+tests:
+  - it: has one pod for each enabled component
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-static-server-test-landing
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-static-server-test-docs
+        documentIndex: 1
+
+  - it: has one pod when a component is off
+    set:
+      docs.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: is a hook of helm test that runs once and carries the label that a network policy lets through
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: test
+      - equal:
+          path: spec.restartPolicy
+          value: Never
+      - equal:
+          path: metadata.labels["static-server-role"]
+          value: test
+
+  - it: uses the test image of the values, pinned by digest
+    asserts:
+      - equal:
+          path: spec.containers[0].image
+          value: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+
+  - it: takes another test image from the values
+    set:
+      testImage.repository: registry.example.com/tools/curl
+      testImage.tag: "9.0.0"
+      testImage.digest: ""
+    asserts:
+      - equal:
+          path: spec.containers[0].image
+          value: registry.example.com/tools/curl:9.0.0
+
+  - it: rejects a test image digest that is no digest
+    set:
+      testImage.digest: latest
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects an unknown key of the test image
+    set:
+      testImage.pull: always
+    asserts:
+      - failedTemplate: {}
+
+  - it: requests the Service of the component by its name
+    asserts:
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: 'base="http://RELEASE-NAME-static-server-landing:3000"'
+        documentIndex: 0
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: 'base="http://RELEASE-NAME-static-server-docs:3000"'
+        documentIndex: 1
+
+  - it: asks for the health path, the start page and the security headers, and expects 200
+    asserts:
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: '"\$base/healthz"'
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: 'for path in /healthz "/"'
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: '\*" 200"\*\) ;;'
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: 'content-security-policy x-content-type-options referrer-policy cross-origin-opener-policy'
+
+  - it: asks for the start page below the base path of the component
+    set:
+      docs.ingressHost: example.com
+      docs.ingressPath: /docs
+    asserts:
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: 'for path in /healthz "/docs/"'
+        documentIndex: 1
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: 'for path in /healthz "/"'
+        documentIndex: 0
+
+  - it: takes the base path from the public address
+    set:
+      landing.publicUrl: https://example.com/start/
+    asserts:
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: 'for path in /healthz "/start/"'
+        documentIndex: 0
+
+  - it: speaks plain HTTP and mounts nothing without TLS
+    asserts:
+      - isNull:
+          path: spec.volumes
+      - notMatchRegex:
+          path: spec.containers[0].args[0]
+          pattern: 'cacert'
+
+  - it: checks the certificate of the secret over HTTPS when TLS is on
+    set:
+      docs.tlsSecretName: docs-tls
+      docs.tlsServerName: docs.example.com
+    asserts:
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: 'base="https://docs.example.com:3000"'
+        documentIndex: 1
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: '--cacert /tls/tls.crt --connect-to docs.example.com:3000:RELEASE-NAME-static-server-docs:3000'
+        documentIndex: 1
+      - equal:
+          path: spec.volumes[0].secret.secretName
+          value: docs-tls
+        documentIndex: 1
+      - equal:
+          path: spec.containers[0].volumeMounts[0].readOnly
+          value: true
+        documentIndex: 1
+      - isNull:
+          path: spec.volumes
+        documentIndex: 0
+
+  - it: takes the server name of the certificate from the host when no name is set
+    set:
+      landing.tlsSecretName: tls
+      landing.ingressHost: example.com
+    asserts:
+      - matchRegex:
+          path: spec.containers[0].args[0]
+          pattern: 'base="https://example.com:3000"'
+        documentIndex: 0
+
+  - it: rejects a server name that is no host name
+    set:
+      landing.tlsServerName: "bad name; rm"
+    asserts:
+      - failedTemplate: {}

@@ -3,6 +3,17 @@
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
   "minimumReleaseAge": "5 days",
   "automerge": false,
+  "customManagers": [
+    {
+      "description": "The image of helm test in values.yaml: repository, tag and digest on separate keys.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^charts/static-server/values\\.yaml$/"],
+      "matchStrings": [
+        "repository: (?<depName>[^\\s]+)\\n(?:\\s*#[^\\n]*\\n)*\\s*tag: \"(?<currentValue>[^\"]+)\"\\n(?:\\s*#[^\\n]*\\n)*\\s*digest: \"(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "matchUpdateTypes": ["minor", "patch"],

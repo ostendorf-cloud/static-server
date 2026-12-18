@@ -32,14 +32,18 @@ spec:
       {{- end }}
       serviceAccountName: {{ include "static-server.componentName" $ctx }}
       automountServiceAccountToken: false
+      {{- with include "static-server.podSecurityContext" $values }}
       securityContext:
-        {{- include "static-server.podSecurityContext" . | nindent 8 }}
+        {{- . | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ $component }}
           image: {{ include "static-server.image" (dict "root" $ "values" $values) | quote }}
           imagePullPolicy: {{ $values.imagePullPolicy }}
+          {{- with include "static-server.securityContext" $values }}
           securityContext:
-            {{- include "static-server.securityContext" . | nindent 12 }}
+            {{- . | nindent 12 }}
+          {{- end }}
           ports:
             - name: http
               containerPort: 3000
@@ -50,41 +54,7 @@ spec:
               protocol: TCP
             {{- end }}
           env:
-            - name: STATIC_SERVER_LISTEN_ADDR
-              value: ":3000"
-            {{- with include "static-server.publicUrl" $values }}
-            - name: STATIC_SERVER_PUBLIC_URL
-              value: {{ . | quote }}
-            {{- end }}
-            {{- /* The variables are always set, also to an empty value: an empty value removes the link that the image has by default. */}}
-            - name: STATIC_SERVER_VAR_IMPRINT_URL
-              value: {{ $.Values.imprintUrl | quote }}
-            - name: STATIC_SERVER_VAR_PRIVACY_URL
-              value: {{ $.Values.privacyUrl | quote }}
-            {{- if eq $component "landing" }}
-            - name: STATIC_SERVER_VAR_DOCS_URL
-              value: {{ include "static-server.docsUrl" $ | quote }}
-            - name: STATIC_SERVER_VAR_REPOSITORY_URL
-              value: {{ $values.repositoryUrl | quote }}
-            {{- end }}
-            {{- if $values.metricsEnabled }}
-            - name: STATIC_SERVER_METRICS_LISTEN_ADDR
-              value: "0.0.0.0:9091"
-            {{- end }}
-            {{- if $values.tlsSecretName }}
-            - name: STATIC_SERVER_TLS_CERT_FILE
-              value: /tls/tls.crt
-            - name: STATIC_SERVER_TLS_KEY_FILE
-              value: /tls/tls.key
-            {{- end }}
-            - name: STATIC_SERVER_BEHIND_TLS_PROXY
-              value: {{ $values.behindTlsProxy | quote }}
-            - name: STATIC_SERVER_LOG_LEVEL
-              value: {{ $values.logLevel | quote }}
-            {{- with $values.extraEnv }}
-            {{- include "static-server.checkExtraEnv" . }}
-            {{- toYaml . | nindent 12 }}
-            {{- end }}
+            {{- include "static-server.containerEnv" (dict "root" $ "component" $component "values" $values) | nindent 12 }}
           livenessProbe:
             httpGet:
               path: /healthz

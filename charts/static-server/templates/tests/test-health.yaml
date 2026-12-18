@@ -1,40 +1,81 @@
-{{- /* The health command of each image calls /healthz at the address it listens on. Pointed at the Service it checks the Service. */}}
-{{- $ctx := dict "root" . "component" "test" }}
+{{- /*
+One test pod for each enabled component. It requests the Service of the component with curl, so a
+Service that points nowhere fails the test. It asks for the health path and for the start page below
+the base path, and expects the status 200 and the security headers on both. With TLS it checks the
+certificate of the secret against the server name. The image of the test is a value of the chart.
+*/}}
+{{- range $component := list "landing" "docs" }}
+{{- $values := index $.Values $component }}
+{{- if $values.enabled }}
+{{- $ctx := dict "root" $ "component" (printf "test-%s" $component) }}
+{{- $service := include "static-server.componentName" (dict "root" $ "component" $component) }}
+{{- $tls := ne (default "" $values.tlsSecretName) "" }}
+{{- $name := ternary (default (default $service $values.ingressHost) $values.tlsServerName) $service $tls }}
+{{- $base := include "static-server.basePath" $values }}
+---
 apiVersion: v1
 kind: Pod
 metadata:
   name: {{ include "static-server.componentName" $ctx }}
   labels:
     {{- include "static-server.labels" $ctx | nindent 4 }}
+    static-server-role: test
   annotations:
     "helm.sh/hook": test
     "helm.sh/hook-delete-policy": before-hook-creation
 spec:
-  # A Service takes a moment to route to a new pod, so a failed check runs again.
-  restartPolicy: OnFailure
+  restartPolicy: Never
   automountServiceAccountToken: false
-  {{- with .Values.imagePullSecrets }}
+  {{- with $.Values.imagePullSecrets }}
   imagePullSecrets:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+  {{- with include "static-server.podSecurityContext" $values }}
   securityContext:
-    {{- include "static-server.podSecurityContext" . | nindent 4 }}
+    {{- . | nindent 4 }}
+  {{- end }}
   containers:
-    {{- range $component := list "landing" "docs" }}
-    {{- $values := index $.Values $component }}
-    {{- if $values.enabled }}
-    - name: {{ $component }}
-      image: {{ include "static-server.image" (dict "root" $ "values" $values) | quote }}
-      imagePullPolicy: {{ $values.imagePullPolicy }}
-      args: ["healthcheck"]
+    - name: check
+      image: {{ include "static-server.testImage" $.Values.testImage | quote }}
+      imagePullPolicy: IfNotPresent
+      {{- with include "static-server.securityContext" $values }}
       securityContext:
-        {{- include "static-server.securityContext" . | nindent 8 }}
-      env:
-        - name: STATIC_SERVER_LISTEN_ADDR
-          value: {{ printf "%s:3000" (include "static-server.componentName" (dict "root" $ "component" $component)) | quote }}
-        {{- if $values.tlsSecretName }}
-        - name: STATIC_SERVER_TLS_CERT_FILE
-          value: /tls/tls.crt
-        {{- end }}
-    {{- end }}
-    {{- end }}
+        {{- . | nindent 8 }}
+      {{- end }}
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          base={{ printf "%s://%s:3000" (ternary "https" "http" $tls) $name | quote }}
+          options="--silent --show-error --max-time 10 --output /dev/null --dump-header -"
+          {{- if $tls }}
+          options="$options --cacert /tls/tls.crt --connect-to {{ $name }}:3000:{{ $service }}:3000"
+          {{- end }}
+          # The Service takes a moment to route to the pod.
+          curl $options --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors "$base/healthz" > /dev/null
+          for path in /healthz {{ printf "%s/" $base | quote }}; do
+            headers=$(curl $options "$base$path")
+            status=$(echo "$headers" | head -n 1)
+            case "$status" in
+              *" 200"*) ;;
+              *) echo "GET $path: $status"; exit 1 ;;
+            esac
+            for header in content-security-policy x-content-type-options referrer-policy cross-origin-opener-policy; do
+              echo "$headers" | grep -qi "^$header:" || { echo "GET $path: the header $header is missing"; exit 1; }
+            done
+            echo "GET $path: $status"
+          done
+      {{- if $tls }}
+      volumeMounts:
+        - name: tls
+          mountPath: /tls
+          readOnly: true
+      {{- end }}
+  {{- if $tls }}
+  volumes:
+    - name: tls
+      secret:
+        secretName: {{ $values.tlsSecretName }}
+        defaultMode: 0440
+  {{- end }}
+{{- end }}
+{{- end }}

@@ -33,6 +33,16 @@ spec:
       from:
         {{- toYaml $.Values.networkPolicyMetricsFrom | nindent 8 }}
     {{- end }}
+    {{- /* The test pods of `helm test` request the Service, so they may reach the site port. */}}
+    - ports:
+        - port: http
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ include "static-server.name" $ }}
+              app.kubernetes.io/instance: {{ $.Release.Name }}
+              static-server-role: test
 {{- end }}
 {{- end }}
 {{- end }}

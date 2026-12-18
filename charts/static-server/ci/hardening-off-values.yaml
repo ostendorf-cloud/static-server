@@ -1,0 +1,12 @@
+# The hardening is off for both sites, for a platform that assigns the user itself. The landing
+# page sets its own contexts and the documentation sets none.
+landing:
+  hardeningEnabled: false
+  podSecurityContext:
+    fsGroup: 1000
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+docs:
+  hardeningEnabled: false

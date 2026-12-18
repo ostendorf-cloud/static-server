@@ -82,18 +82,34 @@ app.kubernetes.io/managed-by: {{ .root.Release.Service }}
 {{- end -}}
 {{- end }}
 
-{{/* The security context of the pod. It is fixed: a value cannot weaken it. */}}
+{{/*
+The security context of the pod. With hardeningEnabled it is fixed and a value cannot weaken it (the
+schema rejects one). Without it the chart sets none and the operator's podSecurityContext applies.
+Argument: the values of the component.
+*/}}
 {{- define "static-server.podSecurityContext" -}}
+{{- if .hardeningEnabled -}}
 runAsNonRoot: true
 runAsUser: 65532
 runAsGroup: 65532
 fsGroup: 65532
 seccompProfile:
   type: RuntimeDefault
+{{- else -}}
+{{- with .podSecurityContext }}{{ toYaml . }}{{ end -}}
+{{- end -}}
 {{- end }}
 
-{{/* The security context of the container. It is fixed too. */}}
+{{/* The security context of the container, by the same rule. Argument: the values of the component. */}}
 {{- define "static-server.securityContext" -}}
+{{- if .hardeningEnabled -}}
+{{ include "static-server.hardenedContainerContext" . }}
+{{- else -}}
+{{- with .securityContext }}{{ toYaml . }}{{ end -}}
+{{- end -}}
+{{- end }}
+
+{{- define "static-server.hardenedContainerContext" -}}
 privileged: false
 allowPrivilegeEscalation: false
 readOnlyRootFilesystem: true
@@ -121,4 +137,63 @@ allowed unless the chart sets it. Argument: the list. */}}
 {{- fail (printf "extraEnv: %s is set by the chart or changes the server. Use the values of the chart instead" .name) }}
 {{- end }}
 {{- end }}
+{{- end }}
+
+{{/* The environment of the server container of a component, as the items of an env list.
+Argument: dict "root" . "component" "landing" "values" <component values> */}}
+{{- define "static-server.containerEnv" -}}
+{{- $values := .values }}
+- name: STATIC_SERVER_LISTEN_ADDR
+  value: ":3000"
+{{- with include "static-server.publicUrl" $values }}
+- name: STATIC_SERVER_PUBLIC_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- /* The variables are always set, also to an empty value: an empty value removes the link that the image has by default. */}}
+- name: STATIC_SERVER_VAR_IMPRINT_URL
+  value: {{ .root.Values.imprintUrl | quote }}
+- name: STATIC_SERVER_VAR_PRIVACY_URL
+  value: {{ .root.Values.privacyUrl | quote }}
+{{- if eq .component "landing" }}
+- name: STATIC_SERVER_VAR_DOCS_URL
+  value: {{ include "static-server.docsUrl" .root | quote }}
+- name: STATIC_SERVER_VAR_REPOSITORY_URL
+  value: {{ $values.repositoryUrl | quote }}
+{{- end }}
+{{- if $values.metricsEnabled }}
+- name: STATIC_SERVER_METRICS_LISTEN_ADDR
+  value: "0.0.0.0:9091"
+{{- end }}
+{{- if $values.tlsSecretName }}
+- name: STATIC_SERVER_TLS_CERT_FILE
+  value: /tls/tls.crt
+- name: STATIC_SERVER_TLS_KEY_FILE
+  value: /tls/tls.key
+{{- end }}
+- name: STATIC_SERVER_BEHIND_TLS_PROXY
+  value: {{ $values.behindTlsProxy | quote }}
+- name: STATIC_SERVER_LOG_LEVEL
+  value: {{ $values.logLevel | quote }}
+{{- with $values.extraEnv }}
+{{- include "static-server.checkExtraEnv" . }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}
+
+{{/* The image of the test pod: repository, tag and digest. */}}
+{{- define "static-server.testImage" -}}
+{{- if .digest -}}
+{{- printf "%s:%s@%s" .repository .tag .digest -}}
+{{- else -}}
+{{- printf "%s:%s" .repository .tag -}}
+{{- end -}}
+{{- end }}
+
+{{/* The base path of a component: the path of its public address, without a trailing slash, or empty. */}}
+{{- define "static-server.basePath" -}}
+{{- $url := include "static-server.publicUrl" . -}}
+{{- if $url -}}
+{{- $parts := regexSplit "^https?://[^/]+" $url 2 -}}
+{{- trimSuffix "/" (last $parts) -}}
+{{- end -}}
 {{- end }}

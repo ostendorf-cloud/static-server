@@ -1,0 +1,137 @@
+suite: the hardening switch
+templates:
+  - deployment.yaml
+tests:
+  - it: is on by default and sets the fixed contexts
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 65532
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value: ["ALL"]
+
+  - it: rejects its own contexts while the hardening is on
+    set:
+      docs.podSecurityContext:
+        fsGroup: 1000
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a container context while the hardening is on
+    set:
+      landing.securityContext:
+        runAsUser: 1000
+    asserts:
+      - failedTemplate: {}
+
+  - it: sets no security context of its own when the hardening is off
+    set:
+      landing.hardeningEnabled: false
+    asserts:
+      - isNull:
+          path: spec.template.spec.securityContext
+        documentIndex: 0
+      - isNull:
+          path: spec.template.spec.containers[0].securityContext
+        documentIndex: 0
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+        documentIndex: 1
+
+  - it: takes the contexts of the operator when the hardening is off
+    set:
+      landing.hardeningEnabled: false
+      landing.podSecurityContext:
+        runAsUser: 1000
+        fsGroup: 1000
+      landing.securityContext:
+        readOnlyRootFilesystem: false
+        allowPrivilegeEscalation: false
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsUser: 1000
+            fsGroup: 1000
+        documentIndex: 0
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            readOnlyRootFilesystem: false
+            allowPrivilegeEscalation: false
+        documentIndex: 0
+
+  - it: switches each component on its own
+    set:
+      docs.hardeningEnabled: false
+      docs.securityContext:
+        runAsUser: 2000
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsUser
+          value: 65532
+        documentIndex: 0
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsUser
+          value: 2000
+        documentIndex: 1
+
+  - it: rejects a hardening value that is no boolean
+    set:
+      landing.hardeningEnabled: "no"
+    asserts:
+      - failedTemplate: {}
+
+  - it: renders the off state of the values file for CI
+    values:
+      - ../ci/hardening-off-values.yaml
+    asserts:
+      - isNull:
+          path: spec.template.spec.securityContext.runAsNonRoot
+        documentIndex: 1
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 1000
+        documentIndex: 0
+---
+suite: the hardening switch in the test pods
+templates:
+  - templates/tests/test-health.yaml
+tests:
+  - it: sets the fixed contexts while the hardening is on
+    asserts:
+      - equal:
+          path: spec.securityContext.runAsUser
+          value: 65532
+      - equal:
+          path: spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.containers[0].securityContext.capabilities.drop
+          value: ["ALL"]
+      - equal:
+          path: spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+  - it: follows the operator's contexts when the hardening is off
+    values:
+      - ../ci/hardening-off-values.yaml
+    asserts:
+      - equal:
+          path: spec.securityContext.fsGroup
+          value: 1000
+        documentIndex: 0
+      - equal:
+          path: spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+        documentIndex: 0
+      - isNull:
+          path: spec.containers[0].securityContext
+        documentIndex: 1

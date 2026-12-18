@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import os
 import socket
 import subprocess
@@ -138,6 +139,26 @@ def service_name(component: str) -> str:
     return f"{RELEASE}-static-server-{component}"
 
 
+def diagnostic_commands(namespace: str) -> list[list[str]]:
+    """What to print when `helm test` fails: the pods, their description with the events, the logs
+    of every container and the events of the namespace."""
+    base = ["kubectl", "--namespace", namespace]
+    return [
+        [*base, "get", "pods", "--output", "wide"],
+        [*base, "describe", "pods"],
+        [*base, "logs", "--selector", "app.kubernetes.io/instance=" + RELEASE,
+         "--all-containers", "--prefix", "--ignore-errors", "--tail", "100"],
+        [*base, "get", "events", "--sort-by", ".lastTimestamp"],
+    ]  # fmt: skip
+
+
+def diagnose() -> None:
+    """Prints the state of the cluster. A command that fails is skipped."""
+    for command in diagnostic_commands(NAMESPACE):
+        print("== diagnosis:", " ".join(command), flush=True)
+        print(run(command, check=False), flush=True)
+
+
 def missing(expectations: Sequence[Expectation], answers: dict[Expectation, str]) -> list[str]:
     """The expectations that an answer does not meet."""
     return [
@@ -213,7 +234,11 @@ def get(port: int, path: str) -> str:
 def check_layout(name: str) -> list[str]:
     values, expectations = LAYOUTS[name]
     run(install_command(values))
-    run(["helm", "test", RELEASE, "--namespace", NAMESPACE, "--timeout", "120s"])
+    try:
+        run(["helm", "test", RELEASE, "--namespace", NAMESPACE, "--timeout", "120s", "--logs"])
+    except RuntimeError:
+        diagnose()
+        raise
     answers: dict[Expectation, str] = {}
     for component in ("landing", "docs"):
         with port_forward(component) as port:
@@ -222,6 +247,36 @@ def check_layout(name: str) -> list[str]:
                     answers[expectation] = get(port, expectation.path)
     run(["helm", "uninstall", RELEASE, "--namespace", NAMESPACE, "--wait"])
     return [f"{name}: {finding}" for finding in missing(expectations, answers)]
+
+
+WRONG_PORT = 3999
+
+
+def break_service_command(component: str) -> list[str]:
+    """Points the Service of a component at a port where nothing listens."""
+    ports = [{"name": "http", "port": 3000, "protocol": "TCP", "targetPort": WRONG_PORT}]
+    patch = json.dumps({"spec": {"ports": ports}}, separators=(",", ":"))
+    return [
+        "kubectl", "--namespace", NAMESPACE, "patch", "service", service_name(component),
+        "--type", "merge", "--patch", patch,
+    ]  # fmt: skip
+
+
+def check_negative() -> list[str]:
+    """The test must fail when a Service points nowhere, or it proves nothing."""
+    values, _ = LAYOUTS["one-host"]
+    run(install_command(values))
+    run(break_service_command("landing"))
+    findings: list[str] = []
+    try:
+        run(["helm", "test", RELEASE, "--namespace", NAMESPACE, "--timeout", "180s", "--logs"])
+        findings.append(
+            "negative: helm test passed although the Service of the landing page points nowhere"
+        )
+    except RuntimeError as error:
+        print(f"negative: helm test failed as it must:\n{error}")
+    run(["helm", "uninstall", RELEASE, "--namespace", NAMESPACE, "--wait"])
+    return findings
 
 
 def main(argv: Sequence[str]) -> int:
@@ -242,6 +297,7 @@ def main(argv: Sequence[str]) -> int:
                 run(["kind", "load", "image-archive", archive, "--name", CLUSTER], env=env)
         for layout in LAYOUTS:
             findings += check_layout(layout)
+        findings += check_negative()
     finally:
         run(["kind", "delete", "cluster", "--name", CLUSTER], check=False, env=env)
     for finding in findings:
