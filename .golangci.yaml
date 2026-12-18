@@ -3,6 +3,9 @@ version: "2"
 
 run:
   timeout: 5m
+  # The smoke test has a build tag, so the plain test run does not build the binary.
+  build-tags:
+    - smoke
 
 linters:
   default: none
