@@ -94,6 +94,11 @@ class HeaderFindings(unittest.TestCase):
         }
         self.assertEqual(image_check.header_findings(headers), ["the policy allows unsafe code"])
 
+    def test_webassembly_is_no_unsafe_code(self) -> None:
+        policy = GOOD_HEADERS["Content-Security-Policy"] + "; script-src 'self' 'wasm-unsafe-eval'"
+        headers = {**GOOD_HEADERS, "Content-Security-Policy": policy}
+        self.assertEqual(image_check.header_findings(headers), [])
+
     def test_a_missing_header_is_found(self) -> None:
         headers = {
             key: value for key, value in GOOD_HEADERS.items() if key != "X-Content-Type-Options"
@@ -118,6 +123,19 @@ class Commands(unittest.TestCase):
         command = image_check.hardened_run_command("podman", "c", "i", {}, True)
         self.assertNotIn("--network=none", command)
         self.assertIn("127.0.0.1::3000", command)
+
+    def test_a_site_image_is_built_from_the_root_on_the_base(self) -> None:
+        command = image_check.build_site_command("podman", "docs", "base", "img")
+        self.assertEqual(command[-1], ".")
+        self.assertIn("BASE=base", command)
+        self.assertIn("build/docs/Containerfile", command)
+
+    def test_every_image_has_a_page_a_prefix_and_settings(self) -> None:
+        for name in (*image_check.EXAMPLES, *image_check.SITE_IMAGES):
+            self.assertIn(name, image_check.PAGES)
+            self.assertIn(name, image_check.PREFIXES)
+            self.assertIn(name, image_check.EXAMPLE_ENV)
+            self.assertTrue(image_check.PAGES[name].startswith(image_check.PREFIXES[name] or "/"))
 
     def test_the_base_build_gets_version_and_revision(self) -> None:
         command = image_check.build_base_command("podman", "img", "1.2.3", "abc")

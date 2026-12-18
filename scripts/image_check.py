@@ -24,12 +24,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BASE_IMAGE = "localhost/static-server:check"
 EXAMPLES = ("site", "spa")
+# The images of the sites of the product. They are built from the root of the repository.
+SITE_IMAGES = ("docs", "landing")
+# The page that the published run of each image is asked for, and the path the site lives below.
+PAGES = {
+    "site": "/app/",
+    "spa": "/",
+    "docs": "/docs/getting-started/what-is-static-server",
+    "landing": "/en-US",
+}
+PREFIXES = {"site": "/app", "spa": "", "docs": "/docs", "landing": ""}
 EXAMPLE_ENV: Mapping[str, Mapping[str, str]] = {
     "site": {
         "STATIC_SERVER_PUBLIC_URL": "https://example.com/app",
         "STATIC_SERVER_VAR_DOCS_URL": "https://example.com/docs",
     },
     "spa": {"STATIC_SERVER_VAR_API_URL": "https://api.example.com"},
+    "docs": {"STATIC_SERVER_PUBLIC_URL": "https://example.com/docs"},
+    "landing": {"STATIC_SERVER_PUBLIC_URL": "https://example.com"},
 }
 REQUIRED_LABELS = (
     "org.opencontainers.image.title",
@@ -55,6 +67,14 @@ def build_example_command(engine: str, name: str, base: str, image: str) -> list
     return [
         engine, "build", "--file", f"build/examples/{name}/Containerfile",
         "--build-arg", f"BASE={base}", "--tag", image, f"build/examples/{name}",
+    ]  # fmt: skip
+
+
+def build_site_command(engine: str, name: str, base: str, image: str) -> list[str]:
+    """The build of the docs or the landing image, from the root of the repository."""
+    return [
+        engine, "build", "--file", f"build/{name}/Containerfile",
+        "--build-arg", f"BASE={base}", "--tag", image, ".",
     ]  # fmt: skip
 
 
@@ -111,7 +131,9 @@ def header_findings(headers: Mapping[str, str]) -> list[str]:
     for want in ("default-src 'self'", "object-src 'none'", "frame-ancestors 'none'"):
         if want not in policy:
             findings.append(f"the policy lacks {want}")
-    if "unsafe-inline" in policy or "unsafe-eval" in policy:
+    # 'wasm-unsafe-eval' allows WebAssembly and never the evaluation of text.
+    checked = policy.replace("wasm-unsafe-eval", "")
+    if "unsafe-inline" in checked or "unsafe-eval" in checked:
         findings.append("the policy allows unsafe code")
     for name, want in (
         ("x-content-type-options", "nosniff"),
@@ -187,7 +209,7 @@ def check_published(engine: str, name: str, container: str) -> list[str]:
     """Reads real answers from an example that publishes its port."""
     base = f"http://{published_address(engine, container)}"
     findings = []
-    status, headers, body = fetch(base + ("/app/" if name == "site" else "/"))
+    status, headers, body = fetch(base + PAGES[name])
     if status != 200:
         findings.append(f"{name}: the start page answers {status}")
     findings += [f"{name}: {finding}" for finding in header_findings(headers)]
@@ -195,13 +217,19 @@ def check_published(engine: str, name: str, container: str) -> list[str]:
         findings.append(f"{name}: the start page still has a placeholder")
     if name == "site" and "https://example.com/docs" not in body:
         findings.append("site: the documentation address is not in the start page")
+    if name in SITE_IMAGES:
+        public = EXAMPLE_ENV[name]["STATIC_SERVER_PUBLIC_URL"]
+        if f'rel="canonical" href="{public}' not in body and "canonical" in body:
+            findings.append(f"{name}: the canonical link does not carry {public}")
+    if name == "landing" and "https://docs.static-server.dev" not in body:
+        findings.append("landing: the default link to the documentation is not in the page")
     if name == "spa":
         _, _, config = fetch(base + "/config.json")
         if json.loads(config) != {"api_url": "https://api.example.com"}:
             findings.append(f"spa: config.json is {config!r}")
         if headers.get("X-Robots-Tag") != "noindex, nofollow":
             findings.append("spa: X-Robots-Tag is not set")
-    prefix = base + ("/app" if name == "site" else "")
+    prefix = base + PREFIXES[name]
     if fetch(prefix + "/.env")[0] != 404:
         findings.append(f"{name}: a dot file does not answer 404")
     if fetch(prefix + "/", "POST")[0] != 405:
@@ -252,6 +280,10 @@ def main(argv: Sequence[str]) -> int:
     for name in EXAMPLES:
         image = f"localhost/static-server-example-{name}:check"
         run(build_example_command(args.engine, name, BASE_IMAGE, image))
+        findings += check_example(args.engine, name, image)
+    for name in SITE_IMAGES:
+        image = f"localhost/static-server-{name}:check"
+        run(build_site_command(args.engine, name, BASE_IMAGE, image))
         findings += check_example(args.engine, name, image)
     for finding in findings:
         print(f"image check: {finding}", file=sys.stderr)
