@@ -123,3 +123,12 @@ func TestRemovalNeedsACertainExtent(t *testing.T) {
 		}
 	}
 }
+
+// A file cannot forge the escape of a literal marker with the private text of the server.
+func TestAForgedEscapeStopsTheStart(t *testing.T) {
+	t.Parallel()
+	fsys := fstest.MapFS{"index.html": {Data: []byte("\x00ss\x00/" + token.Base)}}
+	if _, err := substitute.Apply(fsys, opts("", nil)); err == nil || !strings.Contains(err.Error(), "keeps for itself") {
+		t.Errorf("Apply error = %v", err)
+	}
+}

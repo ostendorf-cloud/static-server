@@ -51,6 +51,10 @@ const sentinel = "\x00ss\x00"
 // escaped matches the escape of a literal marker: __ss, one or more asterisks and an underscore.
 var escaped = regexp.MustCompile(`__ss(\*+)_`)
 
+// HasSentinel reports whether data holds the private text that stands for a literal marker. A file
+// never holds it, so the server refuses a file that does: it could forge an escape.
+func HasSentinel(data []byte) bool { return bytes.Contains(data, []byte(sentinel)) }
+
 // Escape turns the written escapes into text that the replacement leaves alone. A text that must
 // show a marker, such as the documentation of this server, writes `__ss*_` for `__ss_`. Each
 // further asterisk shows one more: `__ss**_` is the text `__ss*_`.

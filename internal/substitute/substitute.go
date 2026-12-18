@@ -268,6 +268,9 @@ func compress(data []byte) []byte {
 // A literal marker, written with an asterisk (token.Escape), stays in the result as a sentinel
 // until Apply has checked for left placeholders and called token.Unescape.
 func Content(name string, data []byte, o Options) ([]byte, error) {
+	if token.HasSentinel(data) {
+		return nil, fmt.Errorf("%s: the file holds a byte sequence that the server keeps for itself", name)
+	}
 	data = token.Escape(data)
 	ext := strings.ToLower(path.Ext(name))
 	if ext == ".html" {
