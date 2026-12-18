@@ -203,7 +203,7 @@ func ParseText(s string) (string, error) {
 	return strings.TrimSpace(s), nil
 }
 
-// Split cuts a normalised public address into its origin and its path.
+// Split cuts a normalized public address into its origin and its path.
 func Split(public string) (origin, basePath string) {
 	u, err := url.Parse(public)
 	if err != nil {

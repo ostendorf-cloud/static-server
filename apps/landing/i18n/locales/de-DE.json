@@ -121,7 +121,7 @@
     "windowTitle": "Containerfile",
     "link": "Deine erste Website"
   },
-  "licence": {
+  "license": {
     "eyebrow": "Lizenz",
     "title": "Open Source unter Apache-2.0",
     "text": "Nutze es, ändere es und liefere es in deinen eigenen Images aus. Der Quellcode, die Prüfungen und der Release-Workflow liegen im Repository.",
@@ -132,11 +132,11 @@
   },
   "footer": {
     "label": "Fußzeile",
-    "licence": "Open Source unter der Apache License 2.0.",
+    "license": "Open Source unter der Apache License 2.0.",
     "docs": "Dokumentation",
     "security": "Sicherheitsmodell",
     "github": "GitHub",
-    "licenceLink": "Lizenz",
+    "licenseLink": "Lizenz",
     "legalLabel": "Rechtliches",
     "imprint": "Impressum",
     "privacy": "Datenschutz",

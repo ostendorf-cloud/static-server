@@ -31,6 +31,6 @@ useHead(() =>
     <HowSection />
     <CompareSection />
     <UseSection />
-    <LicenceSection />
+    <LicenseSection />
   </div>
 </template>

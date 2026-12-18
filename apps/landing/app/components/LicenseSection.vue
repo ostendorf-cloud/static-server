@@ -2,35 +2,35 @@
 <script setup lang="ts">
 import { Code, FileText, Mail } from '@lucide/vue'
 
-// The licence and how to report a vulnerability.
+// The license and how to report a vulnerability.
 const { t } = useI18n()
 const links = useSiteLinks()
 </script>
 
 <template>
-  <section aria-labelledby="licence" class="border-t px-4 py-20 sm:px-6 sm:py-28">
+  <section aria-labelledby="license" class="border-t px-4 py-20 sm:px-6 sm:py-28">
     <div class="mx-auto grid max-w-6xl gap-12 lg:grid-cols-2 lg:gap-16">
       <div>
         <SectionHeading
-          id="licence"
+          id="license"
           align="start"
-          :eyebrow="t('licence.eyebrow')"
+          :eyebrow="t('license.eyebrow')"
           :icon="FileText"
-          :title="t('licence.title')"
-          :intro="t('licence.text')"
+          :title="t('license.title')"
+          :intro="t('license.text')"
         />
         <div v-if="links.repository" :data-ss-any="links.repository" class="mt-8">
           <UiButton as-child variant="outline">
-            <a :href="links.repository"><Code aria-hidden="true" />{{ t('licence.sourceLink') }}</a>
+            <a :href="links.repository"><Code aria-hidden="true" />{{ t('license.sourceLink') }}</a>
           </UiButton>
         </div>
       </div>
       <div class="flex flex-col gap-3 rounded-xl border bg-muted/40 p-6 sm:p-8">
-        <h3 class="text-lg leading-snug font-semibold">{{ t('licence.reportTitle') }}</h3>
-        <p class="text-muted-foreground">{{ t('licence.reportText') }}</p>
+        <h3 class="text-lg leading-snug font-semibold">{{ t('license.reportTitle') }}</h3>
+        <p class="text-muted-foreground">{{ t('license.reportText') }}</p>
         <div>
           <UiButton as-child variant="outline" size="sm">
-            <a href="mailto:security@ostendorf.cloud"><Mail aria-hidden="true" />{{ t('licence.reportLink') }}</a>
+            <a href="mailto:security@ostendorf.cloud"><Mail aria-hidden="true" />{{ t('license.reportLink') }}</a>
           </UiButton>
         </div>
       </div>
