@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ostendorf-cloud/static-server/internal/activation"
 	"github.com/ostendorf-cloud/static-server/internal/flags"
 	"github.com/ostendorf-cloud/static-server/internal/health"
 	"github.com/ostendorf-cloud/static-server/internal/manifest"
@@ -294,17 +295,20 @@ func serveSite(ctx context.Context, in input, p Process) error {
 	if s.MetricsAddr != "" {
 		m = metrics.New()
 	}
-	limiter := serve.NewLimiter(serve.LimiterOptions{
+	// The site port holds at most MaxConnections open connections, and so does the port that
+	// redirects to it. The metrics port holds 16. A full port closes its longest idle connection
+	// to make room for a new one.
+	limits := serve.LimiterOptions{
 		Max: s.MaxConnections, PerClient: s.MaxConnectionsPerClient, PerProxy: s.MaxRequestsPerProxy,
 		Trusted: s.TrustedProxies, SlowRate: s.SlowRate, SlowShare: s.SlowShare,
-	})
+	}
+	limiter := serve.NewLimiter(limits)
 	options := serve.OptionsOf(s)
 	// The end of the context is the start of the shutdown.
 	options.Stopping = ctx.Done()
 	site := serve.NewServer(s.ListenAddr, limiter.Requests(serve.Handler(app, options, logger, m)), logger)
 	site.IdleTimeout = s.IdleTimeout
-	site.ConnState = limiter.ConnState
-	services := []service{{server: site}}
+	services := []service{{name: activation.Site, server: site, limiter: limiter}}
 	if s.TLSCertFile != "" {
 		reloader, err := tlsreload.New(s.TLSCertFile, s.TLSKeyFile, time.Now, logger)
 		if err != nil {
@@ -313,35 +317,86 @@ func serveSite(ctx context.Context, in input, p Process) error {
 		site.TLSConfig = serve.TLSConfig(reloader.GetCertificate)
 		services[0].tls = true
 	}
+	if s.RedirectAddr != "" {
+		redirect := serve.NewServer(s.RedirectAddr, serve.RedirectHandler(s.RedirectHosts, logger), logger)
+		redirect.IdleTimeout = s.IdleTimeout
+		redirect.WriteTimeout = 30 * time.Second
+		services = append(services, service{name: activation.Redirect, server: redirect, limiter: serve.NewLimiter(limits)})
+	}
 	if m != nil {
 		metricsServer := serve.NewServer(s.MetricsAddr, serve.MetricsHandler(m.Mux()), logger)
 		metricsServer.WriteTimeout = 30 * time.Second
-		services = append(services, service{server: metricsServer})
+		services = append(services, service{
+			name: activation.Metrics, server: metricsServer, limiter: serve.NewLimiter(serve.LimiterOptions{Max: 16}),
+		})
 	}
 
-	var lc net.ListenConfig
+	listeners, err := open(ctx, services, s.SocketActivation, p.Environ)
+	if err != nil {
+		return err
+	}
 	running := make([]serve.Service, 0, len(services))
 	for _, svc := range services {
-		ln, err := lc.Listen(ctx, "tcp", svc.server.Addr)
-		if err != nil {
-			for _, r := range running {
-				_ = r.Listener.Close()
-			}
-			return fmt.Errorf("listen on %s: %w", svc.server.Addr, err)
-		}
-		// The site port holds at most MaxConnections open connections, and the metrics port 16. A
-		// full port closes its longest idle connection to make room for a new one.
-		l := limiter
-		if svc.server != site {
-			l = serve.NewLimiter(serve.LimiterOptions{Max: 16})
-			svc.server.ConnState = l.ConnState
-		}
-		running = append(running, serve.Service{Server: svc.server, Listener: l.Listener(ln), TLS: svc.tls})
+		svc.server.ConnState = svc.limiter.ConnState
+		running = append(running, serve.Service{Server: svc.server, Listener: svc.limiter.Listener(listeners[svc.name]), TLS: svc.tls})
 	}
 	return serve.Run(ctx, logger, running...)
 }
 
 type service struct {
-	server *http.Server
-	tls    bool
+	// name is the name of the socket that systemd may hand over for the listener.
+	name    string
+	server  *http.Server
+	limiter *serve.Limiter
+	tls     bool
+}
+
+// open returns a listener for every service, by name. With socket activation a service takes the
+// socket of its name from systemd. A service without a socket opens its address. A socket for a
+// listener that is off is an error, so no port is open that the settings do not name.
+func open(ctx context.Context, services []service, activate bool, environ []string) (map[string]net.Listener, error) {
+	listeners := map[string]net.Listener{}
+	closeAll := func() {
+		for _, ln := range listeners {
+			_ = ln.Close()
+		}
+	}
+	if activate {
+		sockets, err := activation.Parse(func(name string) string {
+			for _, entry := range environ {
+				if v, found := strings.CutPrefix(entry, name+"="); found {
+					return v
+				}
+			}
+			return ""
+		}, os.Getpid())
+		// The variables are read once. They leave the environment of the process, so nothing that
+		// reads it later takes the sockets for its own.
+		activation.Clear(os.Unsetenv)
+		if err != nil {
+			return nil, fmt.Errorf("socket activation: %w", err)
+		}
+		if listeners, err = activation.Listeners(sockets); err != nil {
+			return nil, fmt.Errorf("socket activation: %w", err)
+		}
+		for name := range listeners {
+			if !slices.ContainsFunc(services, func(svc service) bool { return svc.name == name }) {
+				closeAll()
+				return nil, fmt.Errorf("socket activation: systemd handed over the socket %s, but that listener is off", name)
+			}
+		}
+	}
+	var lc net.ListenConfig
+	for _, svc := range services {
+		if listeners[svc.name] != nil {
+			continue
+		}
+		ln, err := lc.Listen(ctx, "tcp", svc.server.Addr)
+		if err != nil {
+			closeAll()
+			return nil, fmt.Errorf("listen on %s: %w", svc.server.Addr, err)
+		}
+		listeners[svc.name] = ln
+	}
+	return listeners, nil
 }

@@ -91,9 +91,10 @@ func request(ctx context.Context, method, url string) answer {
 	return answer{code: resp.StatusCode, header: resp.Header, body: string(body)}
 }
 
-func TestTheBinaryServesADirectory(t *testing.T) {
-	work := t.TempDir()
-	binary := filepath.Join(work, "static-server")
+// buildBinary builds the server into dir and returns its path.
+func buildBinary(t *testing.T, dir string) string {
+	t.Helper()
+	binary := filepath.Join(dir, "static-server")
 	if runtime.GOOS == "windows" {
 		binary += ".exe"
 	}
@@ -103,6 +104,12 @@ func TestTheBinaryServesADirectory(t *testing.T) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build the binary: %v\n%s", err, out)
 	}
+	return binary
+}
+
+func TestTheBinaryServesADirectory(t *testing.T) {
+	work := t.TempDir()
+	binary := buildBinary(t, work)
 
 	site := filepath.Join(work, "site")
 	write(t, filepath.Join(work, "secret.txt"), "SECRET-OUTSIDE")
