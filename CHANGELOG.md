@@ -1,0 +1,36 @@
+# Changelog
+
+## v0.1.0 (2026-12-18)
+
+### Features
+
+- **landing:** new look, install switch and comparison ([#15](https://github.com/ostendorf-cloud/static-server/pull/15))
+- **chart:** switch for the container hardening ([#1](https://github.com/ostendorf-cloud/static-server/pull/1))
+- **chart:** deploy the landing page and the docs
+- **landing:** add the landing page in English and German
+- **docs:** serve the documentation as a site, in English and German
+- **cli:** add the commands serve, check, healthcheck and version
+- **tls:** serve TLS 1.3 with a certificate that reloads on change
+- **serve:** serve a site read-only with the security headers
+- **csp:** build a policy with the hashes of the inline code
+- **substitute:** write the values of an operator into the site files
+- **settings:** merge the manifest with the environment
+- **manifest:** read the manifest of a site strictly
+- **value:** check the values an operator sets by type
+
+### Bug Fixes
+
+- **chart:** let the image tag test set its own version ([#17](https://github.com/ostendorf-cloud/static-server/pull/17))
+- **deps:** move zod to version 4 ([#9](https://github.com/ostendorf-cloud/static-server/pull/9))
+- **docs:** no error from the robots module with a base path ([#6](https://github.com/ostendorf-cloud/static-server/pull/6))
+- **ci:** first run on GitHub ([#2](https://github.com/ostendorf-cloud/static-server/pull/2))
+- **chart:** reject every setting of the server and GODEBUG in extraEnv
+- **serve:** count IPv6 per /64 and make room from slow responses
+- **chart:** fix the hardening and the variables, close the metrics port
+- **serve:** evict the longest idle connection and limit one address
+- **serve:** 404 under immutable prefixes, exact header limit, no maps
+- **landing:** wrap code blocks and drop default hosts of the owner
+- **substitute:** refuse a file that forges the escape of a marker
+- **serve:** resolve links at start and bound responses and connections
+- **manifest:** refuse wildcards and loose booleans, add limits and HSTS
+- **substitute:** scan every file, check quotes and removal extents
