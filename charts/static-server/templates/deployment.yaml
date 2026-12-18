@@ -33,13 +33,13 @@ spec:
       serviceAccountName: {{ include "static-server.componentName" $ctx }}
       automountServiceAccountToken: false
       securityContext:
-        {{- toYaml $values.podSecurityContext | nindent 8 }}
+        {{- include "static-server.podSecurityContext" . | nindent 8 }}
       containers:
         - name: {{ $component }}
           image: {{ include "static-server.image" (dict "root" $ "values" $values) | quote }}
           imagePullPolicy: {{ $values.imagePullPolicy }}
           securityContext:
-            {{- toYaml $values.securityContext | nindent 12 }}
+            {{- include "static-server.securityContext" . | nindent 12 }}
           ports:
             - name: http
               containerPort: 3000
@@ -82,6 +82,7 @@ spec:
             - name: STATIC_SERVER_LOG_LEVEL
               value: {{ $values.logLevel | quote }}
             {{- with $values.extraEnv }}
+            {{- include "static-server.checkExtraEnv" . }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
           livenessProbe:

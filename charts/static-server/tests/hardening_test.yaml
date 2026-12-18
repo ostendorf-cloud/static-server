@@ -1,0 +1,82 @@
+suite: the hardening cannot be switched off
+templates:
+  - deployment.yaml
+tests:
+  - it: renders the fixed security context of the container and the pod
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.privileged
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+
+  - it: rejects a privileged container
+    set:
+      landing.securityContext.privileged: true
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a writable root file system
+    set:
+      landing.securityContext.readOnlyRootFilesystem: false
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects running as root
+    set:
+      docs.securityContext.runAsNonRoot: false
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a security context of the pod
+    set:
+      landing.podSecurityContext.runAsNonRoot: false
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a security context that is set to null
+    set:
+      landing.securityContext: null
+    asserts:
+      - failedTemplate: {}
+
+  - it: rejects a variable that the chart sets itself
+    set:
+      landing.extraEnv:
+        - name: STATIC_SERVER_PUBLIC_URL
+          value: https://evil.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: STATIC_SERVER_PUBLIC_URL is set by the chart
+
+  - it: rejects every variable the chart owns
+    set:
+      docs.extraEnv:
+        - name: STATIC_SERVER_MANIFEST
+          value: /other.yaml
+    asserts:
+      - failedTemplate: {}
+
+  - it: takes an extra variable that the chart does not set
+    set:
+      landing.extraEnv:
+        - name: TZ
+          value: UTC
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TZ
+            value: UTC
+        documentIndex: 0
+
+  - it: rejects an extra variable without a name
+    set:
+      landing.extraEnv:
+        - value: x
+    asserts:
+      - failedTemplate: {}

@@ -81,3 +81,42 @@ app.kubernetes.io/managed-by: {{ .root.Release.Service }}
 {{- include "static-server.publicUrl" .Values.docs -}}
 {{- end -}}
 {{- end }}
+
+{{/* The security context of the pod. It is fixed: a value cannot weaken it. */}}
+{{- define "static-server.podSecurityContext" -}}
+runAsNonRoot: true
+runAsUser: 65532
+runAsGroup: 65532
+fsGroup: 65532
+seccompProfile:
+  type: RuntimeDefault
+{{- end }}
+
+{{/* The security context of the container. It is fixed too. */}}
+{{- define "static-server.securityContext" -}}
+privileged: false
+allowPrivilegeEscalation: false
+readOnlyRootFilesystem: true
+runAsNonRoot: true
+runAsUser: 65532
+runAsGroup: 65532
+capabilities:
+  drop: ["ALL"]
+seccompProfile:
+  type: RuntimeDefault
+{{- end }}
+
+{{/* The variables the chart sets itself. extraEnv may not name one of them. */}}
+{{- define "static-server.ownedEnv" -}}
+STATIC_SERVER_LISTEN_ADDR STATIC_SERVER_PUBLIC_URL STATIC_SERVER_VAR_IMPRINT_URL STATIC_SERVER_VAR_PRIVACY_URL STATIC_SERVER_VAR_DOCS_URL STATIC_SERVER_VAR_REPOSITORY_URL STATIC_SERVER_METRICS_LISTEN_ADDR STATIC_SERVER_TLS_CERT_FILE STATIC_SERVER_TLS_KEY_FILE STATIC_SERVER_BEHIND_TLS_PROXY STATIC_SERVER_LOG_LEVEL STATIC_SERVER_DIR STATIC_SERVER_MANIFEST STATIC_SERVER_MODE
+{{- end }}
+
+{{/* Fails when extraEnv names a variable that the chart owns. Argument: the list. */}}
+{{- define "static-server.checkExtraEnv" -}}
+{{- $owned := splitList " " (include "static-server.ownedEnv" .) }}
+{{- range . }}
+{{- if has .name $owned }}
+{{- fail (printf "extraEnv: %s is set by the chart. Use its value of the chart instead" .name) }}
+{{- end }}
+{{- end }}
+{{- end }}

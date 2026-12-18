@@ -18,7 +18,7 @@ spec:
     {{- toYaml . | nindent 4 }}
   {{- end }}
   securityContext:
-    {{- toYaml .Values.landing.podSecurityContext | nindent 4 }}
+    {{- include "static-server.podSecurityContext" . | nindent 4 }}
   containers:
     {{- range $component := list "landing" "docs" }}
     {{- $values := index $.Values $component }}
@@ -28,7 +28,7 @@ spec:
       imagePullPolicy: {{ $values.imagePullPolicy }}
       args: ["healthcheck"]
       securityContext:
-        {{- toYaml $values.securityContext | nindent 8 }}
+        {{- include "static-server.securityContext" . | nindent 8 }}
       env:
         - name: STATIC_SERVER_LISTEN_ADDR
           value: {{ printf "%s:3000" (include "static-server.componentName" (dict "root" $ "component" $component)) | quote }}

@@ -27,7 +27,7 @@ httpRouteParentRefs: []
 networkPolicyEnabled: false
 # -- `from` entries for the site port. Empty allows every source.
 networkPolicyIngressFrom: []
-# -- `from` entries for the metrics port. Empty allows every source.
+# -- `from` entries for the metrics port. Empty creates no rule for the port, so no source may reach it.
 networkPolicyMetricsFrom: []
 
 landing:
@@ -57,7 +57,7 @@ landing:
   tlsSecretName: ""
   # -- A proxy ends TLS in front of the server. The server then sends `Strict-Transport-Security`.
   behindTlsProxy: false
-  # -- Turn on the Prometheus endpoint of the server, with a Service of its own. It has no sign-in: keep the Service off the public network.
+  # -- Turn on the Prometheus endpoint of the server, with a Service of its own. The server binds the port to all addresses of the pod, because the Service reaches it through the pod address. It has no sign-in: with `networkPolicyEnabled` only the sources in `networkPolicyMetricsFrom` may reach it, and without a network policy keep the Service off the public network.
   metricsEnabled: false
   # -- Log level: `debug`, `info`, `warn` or `error`.
   logLevel: info
@@ -69,31 +69,12 @@ landing:
   repositoryUrl: "https://github.com/ostendorf-cloud/static-server"
   # -- Resources of the container. Empty means none are set. For example `{requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}`.
   resources: {}
-  # -- Extra environment variables of the container, as a list of Kubernetes `env` entries.
+  # -- Extra environment variables of the container, as a list of Kubernetes `env` entries. A name that the chart sets itself, such as `STATIC_SERVER_PUBLIC_URL`, fails the install. The security context of the pod and of the container is fixed: read-only root file system, user 65532, no capabilities, no privilege escalation and seccomp `RuntimeDefault`.
   extraEnv: []
   # -- Annotations of the pod.
   podAnnotations: {}
   # -- Labels of the pod.
   podLabels: {}
-  # -- Security context of the pod.
-  podSecurityContext:
-    runAsNonRoot: true
-    runAsUser: 65532
-    runAsGroup: 65532
-    fsGroup: 65532
-    seccompProfile:
-      type: RuntimeDefault
-  # -- Security context of the container: read-only root file system, no privilege escalation, no capabilities.
-  securityContext:
-    allowPrivilegeEscalation: false
-    readOnlyRootFilesystem: true
-    runAsNonRoot: true
-    runAsUser: 65532
-    runAsGroup: 65532
-    capabilities:
-      drop: ["ALL"]
-    seccompProfile:
-      type: RuntimeDefault
   # -- Node selector.
   nodeSelector: {}
   # -- Tolerations.
@@ -128,37 +109,18 @@ docs:
   tlsSecretName: ""
   # -- A proxy ends TLS in front of the server. The server then sends `Strict-Transport-Security`.
   behindTlsProxy: false
-  # -- Turn on the Prometheus endpoint of the server, with a Service of its own. It has no sign-in: keep the Service off the public network.
+  # -- Turn on the Prometheus endpoint of the server, with a Service of its own. The server binds the port to all addresses of the pod, because the Service reaches it through the pod address. It has no sign-in: with `networkPolicyEnabled` only the sources in `networkPolicyMetricsFrom` may reach it, and without a network policy keep the Service off the public network.
   metricsEnabled: false
   # -- Log level: `debug`, `info`, `warn` or `error`.
   logLevel: info
   # -- Resources of the container. Empty means none are set. For example `{requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}`.
   resources: {}
-  # -- Extra environment variables of the container, as a list of Kubernetes `env` entries.
+  # -- Extra environment variables of the container, as a list of Kubernetes `env` entries. A name that the chart sets itself, such as `STATIC_SERVER_PUBLIC_URL`, fails the install. The security context of the pod and of the container is fixed: read-only root file system, user 65532, no capabilities, no privilege escalation and seccomp `RuntimeDefault`.
   extraEnv: []
   # -- Annotations of the pod.
   podAnnotations: {}
   # -- Labels of the pod.
   podLabels: {}
-  # -- Security context of the pod.
-  podSecurityContext:
-    runAsNonRoot: true
-    runAsUser: 65532
-    runAsGroup: 65532
-    fsGroup: 65532
-    seccompProfile:
-      type: RuntimeDefault
-  # -- Security context of the container: read-only root file system, no privilege escalation, no capabilities.
-  securityContext:
-    allowPrivilegeEscalation: false
-    readOnlyRootFilesystem: true
-    runAsNonRoot: true
-    runAsUser: 65532
-    runAsGroup: 65532
-    capabilities:
-      drop: ["ALL"]
-    seccompProfile:
-      type: RuntimeDefault
   # -- Node selector.
   nodeSelector: {}
   # -- Tolerations.

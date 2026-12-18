@@ -118,18 +118,24 @@
           "type": "object"
         },
         "extraEnv": {
-          "type": "array"
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              }
+            }
+          }
         },
         "podAnnotations": {
           "type": "object"
         },
         "podLabels": {
-          "type": "object"
-        },
-        "podSecurityContext": {
-          "type": "object"
-        },
-        "securityContext": {
           "type": "object"
         },
         "nodeSelector": {
@@ -221,18 +227,24 @@
           "type": "object"
         },
         "extraEnv": {
-          "type": "array"
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              }
+            }
+          }
         },
         "podAnnotations": {
           "type": "object"
         },
         "podLabels": {
-          "type": "object"
-        },
-        "podSecurityContext": {
-          "type": "object"
-        },
-        "securityContext": {
           "type": "object"
         },
         "nodeSelector": {

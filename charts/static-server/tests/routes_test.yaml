@@ -152,3 +152,37 @@ tests:
           path: automountServiceAccountToken
           value: false
         documentIndex: 0
+  - it: renders no rule for the metrics port without sources
+    template: networkpolicy.yaml
+    set:
+      networkPolicyEnabled: true
+      landing.metricsEnabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+        documentIndex: 0
+      - notContains:
+          path: spec.ingress
+          content:
+            ports:
+              - port: metrics
+                protocol: TCP
+        documentIndex: 0
+  - it: renders the metrics rule only with the named sources
+    template: networkpolicy.yaml
+    set:
+      networkPolicyEnabled: true
+      landing.metricsEnabled: true
+      networkPolicyMetricsFrom:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+    asserts:
+      - lengthEqual:
+          path: spec.ingress
+          count: 2
+        documentIndex: 0
+      - equal:
+          path: spec.ingress[1].from[0].ipBlock.cidr
+          value: 10.0.0.0/8
+        documentIndex: 0
