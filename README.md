@@ -9,9 +9,9 @@
 
 **A small, hardened server for static sites and single page apps, built to be the base of your site images**
 
-[![License](https://img.shields.io/badge/license-Apache--2.0-00656e?style=flat-square&labelColor=24292f)](LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0-a05000?style=flat-square&labelColor=24292f)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/ostendorf-cloud/static-server/check.yaml?label=CI&style=flat-square&labelColor=24292f)](https://github.com/ostendorf-cloud/static-server/actions/workflows/check.yaml)
-[![Scorecard](https://img.shields.io/ossf-scorecard/github.com/ostendorf-cloud/static-server?label=scorecard&style=flat-square&labelColor=24292f&color=00656e)](https://scorecard.dev/viewer/?uri=github.com/ostendorf-cloud/static-server)
+[![Scorecard](https://img.shields.io/ossf-scorecard/github.com/ostendorf-cloud/static-server?label=scorecard&style=flat-square&labelColor=24292f&color=a05000)](https://scorecard.dev/viewer/?uri=github.com/ostendorf-cloud/static-server)
 
 **[📚 Documentation](docs/index.md)** · **[🤝 Contributing](CONTRIBUTING.md)** · **[🔒 Security](SECURITY.md)**
 
@@ -32,7 +32,7 @@ static-server is a container image that serves the built files of a website or a
 - **Limits for slow and abusive clients.** Headers, connections, idle time and the time of a response are limited. Only `GET` and `HEAD` work.
 - **Ready for operations.** It has a health check command, Prometheus metrics on a port of their own, and optional TLS 1.3 that reloads a renewed certificate without a restart.
 
-Caddy and nginx are general-purpose web servers that you configure yourself. They are the better choice when you need a reverse proxy, dynamic back ends, redirects and rewrites, automatic certificates or compression on the fly. static-server does none of these, on purpose. If your site is a folder of files and you want it served safely with values set at start, it does that one job with nothing to configure. The [documentation](docs/01.getting-started/1.what-is-static-server.md) compares it with other static servers.
+The [comparison](docs/01.getting-started/3.compare-with-other-servers.md) sets it next to nginx, Caddy, static-web-server and goStatic and says when one of them is the better choice.
 
 ## 📋 What you need
 
