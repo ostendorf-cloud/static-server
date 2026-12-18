@@ -16,25 +16,25 @@
     "dark": "Dunkel"
   },
   "meta": {
-    "title": "static-server: ein gehärteter Dateiserver für deine Seiten-Images",
-    "description": "Baue eine Seite einmal. static-server schreibt beim Start des Containers deine Adressen, deinen Basispfad und deine Links hinein und liefert sie von scratch mit einer strengen Content Security Policy aus. Apache-2.0."
+    "title": "static-server: ein gehärteter Dateiserver für deine Website-Images",
+    "description": "Baue eine Website einmal. static-server schreibt beim Start des Containers deine Adressen, deinen Basispfad und deine Links hinein und liefert sie von scratch mit einer strengen Content Security Policy aus. Apache-2.0."
   },
   "nav": {
-    "label": "Hauptmenü",
+    "label": "Hauptnavigation",
     "home": "static-server, zum Seitenanfang",
     "docs": "Dokumentation",
     "repository": "Quell-Repository auf GitHub"
   },
   "hero": {
-    "title": "Ein Dateiserver für deine Seiten-Images, standardmäßig gehärtet",
-    "lead": "Baue deine Seite einmal. static-server schreibt beim Start des Containers deine Adressen, deinen Basispfad und deine Links hinein und liefert sie mit einer strengen Content Security Policy aus.",
+    "title": "Ein Dateiserver für deine Website-Images, standardmäßig gehärtet",
+    "lead": "Baue deine Website einmal. static-server schreibt beim Start des Containers deine Adressen, deinen Basispfad und deine Links hinein und liefert sie mit einer strengen Content Security Policy aus.",
     "start": "Dokumentation lesen",
     "source": "Quellcode ansehen",
-    "note": "Apache-2.0. Läuft von scratch als Nutzer ohne Root-Rechte.",
-    "windowTitle": "Eine Beispielseite: ihr Manifest und die Ausgabe des Servers",
+    "note": "Apache-2.0. Baut auf scratch auf und läuft als Nutzer ohne Root-Rechte.",
+    "windowTitle": "Eine Beispiel-Website: ihr Manifest und die Ausgabe des Servers",
     "manifestTitle": "static-server.yaml",
     "terminalTitle": "Terminal",
-    "pictureAlt": "Das Manifest einer Beispielseite neben der Ausgabe von static-server, wenn er die Seite prüft und startet"
+    "pictureAlt": "Das Manifest einer Beispiel-Website neben der Ausgabe von static-server, wenn er die Website prüft und startet"
   },
   "guarantees": {
     "eyebrow": "Was er garantiert",
@@ -42,19 +42,19 @@
     "intro": "Jede Aussage unten ist getestet. Die Dokumentation sagt, wie.",
     "image": {
       "title": "Wenig Angriffsfläche",
-      "text": "Das Image ist von scratch gebaut und enthält eine Binärdatei. Es hat keine Shell und läuft als Nutzer 65532."
+      "text": "Das Image baut auf scratch auf und enthält eine einzige Binärdatei. Es hat keine Shell und läuft als Nutzer 65532."
     },
     "readonly": {
-      "title": "Schreibgeschützt und ohne Rechte",
-      "text": "Der Server läuft mit schreibgeschütztem Dateisystem, ohne Capabilities und ohne neue Rechte. Die Prüfungen des Repositorys starten jedes Beispiel so."
+      "title": "Schreibgeschützt und ohne Privilegien",
+      "text": "Der Server läuft mit schreibgeschütztem Dateisystem, ohne Capabilities und ohne neue Privilegien. Die Prüfungen des Repositorys starten jedes Beispiel so."
     },
     "offline": {
-      "title": "Keine Aufrufe anderer Server",
+      "title": "Keine Verbindungen zu anderen Servern",
       "text": "Der Server baut nie eine Verbindung nach außen auf. Die Prüfungen starten die Beispiele ohne Netzwerk, und ein Test scheitert, wenn Code außerhalb des Health-Checks eine Verbindung öffnen kann."
     },
     "files": {
       "title": "Nur deine Dateien",
-      "text": "Ein Pfad kann den Seitenordner nicht verlassen. Der Server listet Verzeichnisse nie auf, versteckte Dateien antworten mit 404, und ein Link folgt denselben Regeln wie eine Datei."
+      "text": "Ein Pfad kann den Ordner der Website nicht verlassen. Der Server listet Verzeichnisse nie auf, versteckte Dateien antworten mit 404, und ein Link folgt denselben Regeln wie eine Datei."
     },
     "policy": {
       "title": "Eine Policy ohne unsicheren Code",
@@ -65,8 +65,8 @@
       "text": "Jeder Wert hat einen Typ mit einfachen ASCII-Regeln. Ein Wert kann einer Seite kein Element, kein Attribut und kein Skript hinzufügen."
     },
     "placeholders": {
-      "title": "Kein Platzhalter kommt heraus",
-      "text": "Der Server liest jede Datei auf übrig gebliebene Platzhalter und startet nicht, wenn einer bleibt. Der Befehl check findet dasselbe Problem schon beim Bauen des Images."
+      "title": "Kein Platzhalter gelangt nach außen",
+      "text": "Der Server prüft jede Datei auf übrig gebliebene Platzhalter und startet nicht, wenn einer bleibt. Der Befehl check findet dasselbe Problem schon beim Bauen des Images."
     },
     "limits": {
       "title": "Grenzen für langsame Clients",
@@ -77,14 +77,14 @@
   "how": {
     "eyebrow": "So funktioniert es",
     "title": "Einmal bauen, beim Start einstellen",
-    "intro": "Ein Image deiner Seite läuft auf einem eigenen Host oder unter einem Pfad. Du wählst beim Start des Containers.",
+    "intro": "Ein Image deiner Website läuft auf einem eigenen Host oder unter einem Pfad. Das wählst du beim Start des Containers.",
     "step1": {
       "title": "Einmal bauen",
-      "text": "Baue die Seite mit Platzhaltern für den Basispfad und für jeden Wert, den du später setzen willst."
+      "text": "Baue die Website mit Platzhaltern für den Basispfad und für jeden Wert, den du später setzen willst."
     },
     "step2": {
       "title": "Beschreiben",
-      "text": "Schreibe ein Manifest, das die Werte, ihre Typen und die Erweiterungen der Policy nennt."
+      "text": "Schreibe ein Manifest, das die Werte, ihre Typen und das nennt, was die Policy erlauben darf."
     },
     "step3": {
       "title": "Im Build prüfen",
@@ -98,7 +98,7 @@
   "compare": {
     "eyebrow": "Andere Server",
     "title": "Gute Werkzeuge für andere Aufgaben",
-    "intro": "Das wissen wir über sie, mit einem Link zur Quelle jeder Aussage. Prüfe es in ihrer Dokumentation, bevor du dich entscheidest.",
+    "intro": "Das wissen wir über sie, mit einem Link zur Quelle jeder Aussage. Prüfe die Angaben in ihrer Dokumentation, bevor du dich entscheidest.",
     "swsName": "static-web-server",
     "swsText": "Ein Rust-Server mit Kompression, TLS, Verzeichnisliste und Konfiguration in einer TOML-Datei.",
     "caddyName": "Caddy file_server",
@@ -108,18 +108,18 @@
     "gostaticName": "goStatic",
     "gostaticText": "Ein Go-Server auf scratch mit einer Datei für eigene Header und einem Rückfall für Single-Page-Apps. GPL-2.0.",
     "darkhttpdName": "darkhttpd",
-    "darkhttpdText": "Ein C-Server mit einem Thread, der chroot nutzen und Rechte abgeben kann.",
-    "ownTitle": "Was static-server hinzufügt",
-    "ownText": "Er schreibt Werte der Laufzeit und den Basispfad in eine einmal gebaute Seite, hasht den Inline-Code für die Policy und startet nicht, wenn ein Platzhalter übrig ist.",
+    "darkhttpdText": "Ein Single-Thread-Server in C, der chroot nutzen und Rechte abgeben kann.",
+    "ownTitle": "Was static-server zusätzlich bietet",
+    "ownText": "Er schreibt Laufzeitwerte und den Basispfad in eine einmal gebaute Website, hasht den Inline-Code für die Policy und startet nicht, wenn ein Platzhalter übrig ist.",
     "notTitle": "Was er nicht tut",
-    "notText": "Er ist kein Proxy, schreibt nichts um, leitet nicht per Regel weiter, listet keine Verzeichnisse auf und komprimiert nicht, wenn eine Anfrage eintrifft. Er besorgt keine Zertifikate."
+    "notText": "Er arbeitet nicht als Proxy, schreibt nichts per Regel um, leitet nicht per Regel um, listet keine Verzeichnisse auf und komprimiert nicht, wenn eine Anfrage eintrifft. Er bezieht keine Zertifikate."
   },
   "use": {
-    "eyebrow": "Benutzen",
+    "eyebrow": "So nutzt du es",
     "title": "Drei Zeilen in deinem Containerfile",
-    "intro": "Starte vom Image, kopiere deine Dateien und dein Manifest, fertig. Lege eine Version und ihren Digest fest.",
+    "intro": "Beginne mit dem Image, kopiere deine Dateien und dein Manifest, fertig. Lege eine Version und ihren Digest fest.",
     "windowTitle": "Containerfile",
-    "link": "Deine erste Seite"
+    "link": "Deine erste Website"
   },
   "licence": {
     "eyebrow": "Lizenz",
@@ -131,7 +131,7 @@
     "sourceLink": "Quellcode ansehen"
   },
   "footer": {
-    "label": "Fußbereich",
+    "label": "Fußzeile",
     "licence": "Open Source unter der Apache License 2.0.",
     "docs": "Dokumentation",
     "security": "Sicherheitsmodell",
