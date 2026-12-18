@@ -82,6 +82,11 @@ func HashInline(doc io.Reader, styleAttrs bool) (Hashes, error) {
 				// hashes the code, so the hash of the raw bytes would not match.
 				return Hashes{}, fmt.Errorf("an inline %s contains a carriage return: use line feeds only", tag)
 			}
+			if bytes.IndexByte(body, 0) >= 0 {
+				// A browser turns a null byte into the replacement character before it hashes
+				// the code, so the hash of the raw bytes would not match.
+				return Hashes{}, fmt.Errorf("an inline %s contains a null byte", tag)
+			}
 			source := hashSource(body)
 			if tag == "script" {
 				out.Scripts = appendUnique(out.Scripts, source)

@@ -114,7 +114,7 @@ func TestApplyLeavesOtherFilesAndCompresses(t *testing.T) {
 	fsys := fstest.MapFS{
 		"index.html": {Data: []byte("<p>plain</p>")},
 		"a.js":       {Data: []byte(big)},
-		"image.png":  {Data: []byte(token.Value("origin"))},
+		"image.png":  {Data: []byte("\x89PNG data")},
 	}
 	over, err := substitute.Apply(fsys, opts("", nil))
 	if err != nil {
@@ -134,7 +134,22 @@ func TestApplyLeavesOtherFilesAndCompresses(t *testing.T) {
 	if err != nil || !strings.Contains(string(b), "https://example.com/page") {
 		t.Errorf("ReadFile of the overlay = %q, %v", b, err)
 	}
-	if b, _ := fs.ReadFile(over, "image.png"); string(b) != token.Value("origin") {
+	if b, _ := fs.ReadFile(over, "image.png"); string(b) != "\x89PNG data" {
 		t.Errorf("a binary file changed: %q", b)
+	}
+}
+
+func TestEscapedMarkersShowAsText(t *testing.T) {
+	t.Parallel()
+	in := "/__ss*_base__ and https://__ss*_origin__.invalid and __ss**_x__ and " + token.Value("origin")
+	fsys := fstest.MapFS{"index.html": {Data: []byte(in)}}
+	over, err := substitute.Apply(fsys, opts("/app", nil))
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	b, _ := fs.ReadFile(over, "index.html")
+	want := "/__ss_base__ and https://__ss_origin__.invalid and __ss*_x__ and https://example.com"
+	if string(b) != want {
+		t.Errorf("got %q, want %q", b, want)
 	}
 }

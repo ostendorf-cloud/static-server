@@ -23,6 +23,7 @@ import (
 	"io"
 	"io/fs"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -132,16 +133,40 @@ func (o *Overlay) Stat(name string) (fs.FileInfo, error) {
 }
 
 // Apply writes the values into every file below fsys that holds a placeholder
-// and returns the resulting file system. It fails when a placeholder is left
-// in any file.
+// and returns the resulting file system. It reads every regular file once, in
+// chunks, and fails when a placeholder is in a file of a type that it does not
+// substitute, when a file that holds one is larger than MaxFileBytes, and when a
+// placeholder is left in any file after the replacement.
 func Apply(fsys fs.FS, o Options) (*Overlay, error) {
 	out := &Overlay{base: fsys, files: map[string]*File{}}
 	err := fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		// A link is not followed: the server serves regular files only.
-		if !d.Type().IsRegular() || !Extensions[strings.ToLower(path.Ext(name))] {
+		// A hidden folder is not served, so it is not read either. The folders of a Kubernetes
+		// mount and .well-known are the exceptions.
+		if d.IsDir() && name != "." && strings.HasPrefix(d.Name(), ".") && d.Name() != ".well-known" &&
+			!strings.HasPrefix(d.Name(), "..") {
+			return fs.SkipDir
+		}
+		// A link is not followed here: the server resolves links at start and names their target.
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		hit, escaped, err := scan(fsys, name)
+		if err != nil {
+			return fmt.Errorf("scan %s: %w", name, err)
+		}
+		if !hit && !escaped {
+			return nil
+		}
+		ext := strings.ToLower(path.Ext(name))
+		if !Extensions[ext] {
+			// A precompressed copy may hold bytes of a placeholder by chance. The server never
+			// serves the copy of a file that it changed.
+			if hit && ext != ".gz" && ext != ".br" && ext != ".zst" {
+				return fmt.Errorf("%s: the file holds a placeholder, but the server does not substitute files of this type: use one of %s", name, extensionList())
+			}
 			return nil
 		}
 		fi, err := d.Info()
@@ -149,14 +174,11 @@ func Apply(fsys fs.FS, o Options) (*Overlay, error) {
 			return fmt.Errorf("stat %s: %w", name, err)
 		}
 		if fi.Size() > MaxFileBytes {
-			return fmt.Errorf("%s: larger than %d bytes", name, MaxFileBytes)
+			return fmt.Errorf("%s: the file holds a placeholder and is larger than %d bytes", name, MaxFileBytes)
 		}
 		data, err := fs.ReadFile(fsys, name)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", name, err)
-		}
-		if !token.Present(data) {
-			return nil
 		}
 		changed, err := Content(name, data, o)
 		if err != nil {
@@ -165,6 +187,7 @@ func Apply(fsys fs.FS, o Options) (*Overlay, error) {
 		if left := token.Leftover(changed); left != "" {
 			return fmt.Errorf("%s: the placeholder %q is left after substitution: the build wrote a placeholder that the manifest does not declare", name, left)
 		}
+		changed = token.Unescape(changed)
 		sum := sha256.Sum256(changed)
 		out.files[name] = &File{
 			Data: changed, Gzip: compress(changed), ModTime: fi.ModTime(), ETag: hex.EncodeToString(sum[:12]),
@@ -175,6 +198,49 @@ func Apply(fsys fs.FS, o Options) (*Overlay, error) {
 		return nil, fmt.Errorf("write the settings into the files: %w", err)
 	}
 	return out, nil
+}
+
+func extensionList() string {
+	names := make([]string, 0, len(Extensions))
+	for ext := range Extensions {
+		names = append(names, ext)
+	}
+	slices.Sort(names)
+	return strings.Join(names, " ")
+}
+
+// scan reads a file in chunks and reports whether it holds a placeholder and whether it holds the
+// escape of a literal marker. It keeps a tail of each chunk, so a marker on a boundary is found.
+func scan(fsys fs.FS, name string) (hit, escaped bool, err error) {
+	f, err := fsys.Open(name)
+	if err != nil {
+		return false, false, err
+	}
+	defer func() { _ = f.Close() }()
+	const overlap = 12
+	buf := make([]byte, 64<<10+overlap)
+	kept := 0
+	for {
+		n, err := f.Read(buf[kept:])
+		window := buf[:kept+n]
+		if token.HasPlaceholder(window) {
+			hit = true
+		}
+		if token.HasEscape(window) {
+			escaped = true
+		}
+		if hit && escaped {
+			return hit, escaped, nil
+		}
+		kept = min(overlap, len(window))
+		copy(buf, window[len(window)-kept:])
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return hit, escaped, nil
+			}
+			return hit, escaped, err
+		}
+	}
 }
 
 // compress returns the gzip form of data when it is worth it, or nil.
@@ -198,8 +264,17 @@ func compress(data []byte) []byte {
 
 // Content returns the content of one file with the values written in. The name
 // decides the rules: HTML loses elements, text loses lines.
+//
+// A literal marker, written with an asterisk (token.Escape), stays in the result as a sentinel
+// until Apply has checked for left placeholders and called token.Unescape.
 func Content(name string, data []byte, o Options) ([]byte, error) {
+	data = token.Escape(data)
 	ext := strings.ToLower(path.Ext(name))
+	if ext == ".html" {
+		if err := checkAttributes(data); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+	}
 	empty := emptyTokens(o.Values)
 	switch {
 	case ext == ".html" && len(empty) > 0:
@@ -290,8 +365,65 @@ func removeLines(data []byte, empty []string) []byte {
 	return []byte(strings.Join(kept, ""))
 }
 
+// optionalEnd lists the elements whose end tag HTML lets an author leave out. An element that is
+// removed must have a certain extent, so these are removed only when nothing inside could end
+// them early.
+var optionalEnd = set("p", "li", "dd", "dt", "tr", "td", "th", "thead", "tbody", "tfoot", "option",
+	"optgroup", "caption", "colgroup", "rt", "rp", "body", "head", "html")
+
+// impliedClosers lists the start tags that end an open element with an optional end tag.
+var impliedClosers = set("address", "article", "aside", "blockquote", "center", "details", "dialog", "dir",
+	"div", "dl", "fieldset", "figcaption", "figure", "footer", "header", "hgroup", "main", "menu", "nav",
+	"ol", "p", "search", "section", "summary", "ul", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "listing",
+	"form", "li", "dd", "dt", "table", "hr", "tr", "td", "th", "thead", "tbody", "tfoot", "option",
+	"optgroup", "caption", "colgroup", "rt", "rp")
+
+func set(names ...string) map[string]bool {
+	out := make(map[string]bool, len(names))
+	for _, n := range names {
+		out[n] = true
+	}
+	return out
+}
+
+// quoted matches an attribute value in quotes.
+var quoted = regexp.MustCompile(`"[^"]*"|'[^']*'`)
+
+// checkAttributes fails when a placeholder stands in a tag outside a quoted attribute value: in an
+// unquoted value or in a name. A value with a space would then add attributes of its own.
+func checkAttributes(data []byte) error {
+	z := html.NewTokenizer(bytes.NewReader(data))
+	for {
+		switch z.Next() {
+		case html.ErrorToken:
+			if err := z.Err(); !errors.Is(err, io.EOF) {
+				return fmt.Errorf("parse html: %w", err)
+			}
+			return nil
+		case html.StartTagToken, html.SelfClosingTagToken:
+			raw := z.Raw()
+			if !token.HasPlaceholder(raw) {
+				continue
+			}
+			if rest := quoted.ReplaceAll(raw, nil); token.HasPlaceholder(rest) {
+				return fmt.Errorf("a placeholder stands in the tag %q outside a quoted attribute value: put the value in quotes", abbreviate(raw))
+			}
+		}
+	}
+}
+
+func abbreviate(raw []byte) string {
+	if len(raw) > 60 {
+		return string(raw[:60]) + "..."
+	}
+	return string(raw)
+}
+
 // removeElements drops every element of an HTML document that has an
 // attribute value with the placeholder of an empty variable, with its content.
+// It fails when the extent of an element is not certain: when the document ends
+// inside it, or when an element with an optional end tag holds a tag that
+// would end it early.
 func removeElements(data []byte, empty []string) ([]byte, error) {
 	if !containsAny(string(data), empty) {
 		return data, nil
@@ -305,6 +437,9 @@ func removeElements(data []byte, empty []string) ([]byte, error) {
 			if err := z.Err(); !errors.Is(err, io.EOF) {
 				return nil, fmt.Errorf("parse html: %w", err)
 			}
+			if skipping != "" {
+				return nil, fmt.Errorf("the element <%s> to remove has no end tag before the end of the document: write the end tag", skipping)
+			}
 			return out.Bytes(), nil
 		}
 		raw := z.Raw()
@@ -312,7 +447,12 @@ func removeElements(data []byte, empty []string) ([]byte, error) {
 			name, _ := z.TagName()
 			switch {
 			case tt == html.StartTagToken && string(name) == skipping:
+				if optionalEnd[skipping] {
+					return nil, fmt.Errorf("the element <%s> to remove holds another <%s>, which would end it early: write the end tags or use an element with a required end tag", skipping, skipping)
+				}
 				depth++
+			case tt == html.StartTagToken && optionalEnd[skipping] && impliedClosers[string(name)]:
+				return nil, fmt.Errorf("the element <%s> to remove holds <%s>, which would end it early: wrap its content in an element with a required end tag", skipping, name)
 			case tt == html.EndTagToken && string(name) == skipping:
 				depth--
 				if depth == 0 {
@@ -335,7 +475,7 @@ func removeElements(data []byte, empty []string) ([]byte, error) {
 			key, val, hasAttr = z.TagAttr()
 			if string(key) == AnyAttribute {
 				// The element stays while one of the variables it names is set. The attribute
-				// names the placeholders, for example data-ss-any="https://__ss_a__.invalid ...".
+				// names the placeholders, for example data-ss-any="a placeholder ...".
 				fields := strings.Fields(string(val))
 				all := len(fields) > 0
 				for _, field := range fields {

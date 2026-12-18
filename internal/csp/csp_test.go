@@ -106,3 +106,12 @@ func TestDocuments(t *testing.T) {
 		t.Error("two documents share an ETag")
 	}
 }
+
+func TestHashInlineRefusesANullByte(t *testing.T) {
+	t.Parallel()
+	for _, doc := range []string{"<script>a\x00b</script>", "<style>p{\x00}</style>"} {
+		if _, err := csp.HashInline(strings.NewReader(doc), false); err == nil {
+			t.Errorf("HashInline accepted %q", doc)
+		}
+	}
+}

@@ -4,9 +4,12 @@ package substitute_test
 
 import (
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"golang.org/x/net/html"
 
 	"github.com/ostendorf-cloud/static-server/internal/substitute"
 	"github.com/ostendorf-cloud/static-server/internal/token"
@@ -32,13 +35,38 @@ func template(names []string) string {
 	return b.String()
 }
 
+// shape lists the elements and attribute names of a document, as the HTML parser sees it, so two
+// documents can be compared by what a value could have added.
+func shape(doc string) []string {
+	root, err := html.Parse(strings.NewReader(doc))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	var walk func(n *html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			names := []string{n.Data}
+			for _, a := range n.Attr {
+				names = append(names, a.Key)
+			}
+			out = append(out, strings.Join(names, " "))
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(root)
+	return out
+}
+
 // FuzzSubstitute checks that values the server accepts never leave a placeholder behind, never make
 // the substitution fail and never write a character that is code into a file.
 func FuzzSubstitute(f *testing.F) {
-	f.Add("https://example.com", "https://docs.example.com", "https://git.example.com/org", "Example Org")
-	f.Add("https://example.com/app", "", "", "")
-	f.Add("http://localhost:3000", "https://example.com/a", "https://x.example/?q=1", "a (b)")
-	f.Fuzz(func(t *testing.T, public, a, b, c string) {
+	f.Add("https://example.com", "https://docs.example.com", "https://git.example.com/org", "Example Org", "before ", " after")
+	f.Add("https://example.com/app", "", "", "", "", "")
+	f.Add("http://localhost:3000", "https://example.com/a", "https://x.example/?q=1", "a (b)", "<b>", "</b>")
+	f.Fuzz(func(t *testing.T, public, a, b, c, pre, post string) {
 		public, err := value.ParsePublicURL(public)
 		if err != nil {
 			return
@@ -54,6 +82,29 @@ func FuzzSubstitute(f *testing.F) {
 			values["c"] = v
 		}
 		o := substitute.Options{Values: values, BasePath: base, OriginWithBase: map[string]bool{"llms.txt": true}}
+		// The text around a placeholder stays as it is, and a value writes exactly itself.
+		if values["c"] != "" && !strings.ContainsAny(pre+post, "_%*") {
+			out, err := substitute.Content("a.txt", []byte(pre+token.Value("c")+post), o)
+			if err != nil || string(out) != pre+values["c"]+post {
+				t.Fatalf("the text around a placeholder changed: %q, %v", out, err)
+			}
+		}
+		// No value adds an element or an attribute: the document has the same shape as one with
+		// a neutral word in every place.
+		if values["a"] != "" && values["b"] != "" && values["c"] != "" {
+			doc := template([]string{"origin", "a", "b", "c"})
+			neutral := strings.ReplaceAll(doc, token.Base, "/zzz")
+			for _, name := range []string{"origin", "a", "b", "c"} {
+				neutral = strings.ReplaceAll(neutral, token.Value(name), "https://zzz.example")
+			}
+			out, err := substitute.Content("index.html", []byte(doc), o)
+			if err != nil {
+				t.Fatalf("index.html: %v", err)
+			}
+			if !slices.Equal(shape(string(out)), shape(neutral)) {
+				t.Fatalf("a value changed the shape of the document for %v", values)
+			}
+		}
 		for _, name := range []string{"index.html", "robots.txt", "llms.txt", "sitemap.xml", "a.js", "a.json", "a.md"} {
 			out, err := substitute.Content(name, []byte(template([]string{"origin", "a", "b", "c"})), o)
 			if err != nil {
@@ -77,6 +128,18 @@ func FuzzApply(f *testing.F) {
 	f.Add("/__ss_base__/__ss_ba" + token.Base + "se__")
 	f.Fuzz(func(t *testing.T, doc string) {
 		for _, name := range []string{"index.html", "a.txt", "a.js"} {
+			if !strings.ContainsAny(doc, "_%") {
+				// Nothing to replace: the file is left as it is.
+				over, err := substitute.Apply(fstest.MapFS{name: {Data: []byte(doc)}}, substitute.Options{
+					Values: map[string]string{"origin": "https://example.com"},
+				})
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if _, changed := over.Changed(name); changed {
+					t.Fatalf("%s: a file without a placeholder was changed: %q", name, doc)
+				}
+			}
 			over, err := substitute.Apply(fstest.MapFS{name: {Data: []byte(doc)}}, substitute.Options{
 				Values: map[string]string{"origin": "https://example.com", "x": ""},
 			})
@@ -87,7 +150,8 @@ func FuzzApply(f *testing.F) {
 			if err != nil {
 				t.Fatalf("read %s: %v", name, err)
 			}
-			if left := token.Leftover(data); left != "" {
+			// A written escape (__ss*_) legitimately shows a marker, so documents with one are not judged here.
+			if left := token.Leftover(data); left != "" && !strings.Contains(doc, "*") {
 				t.Fatalf("%s: the placeholder %q is left in %q", name, left, data)
 			}
 		}

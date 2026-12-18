@@ -44,6 +44,31 @@ const (
 // NamePattern is the form of the name of a variable.
 var NamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 
+// sentinel stands for a literal marker while a file is being processed. It holds no marker, so the
+// check for left placeholders does not see it, and a file never holds it on disk.
+const sentinel = "\x00ss\x00"
+
+// escaped matches the escape of a literal marker: __ss, one or more asterisks and an underscore.
+var escaped = regexp.MustCompile(`__ss(\*+)_`)
+
+// Escape turns the written escapes into text that the replacement leaves alone. A text that must
+// show a marker, such as the documentation of this server, writes `__ss*_` for `__ss_`. Each
+// further asterisk shows one more: `__ss**_` is the text `__ss*_`.
+func Escape(data []byte) []byte {
+	return escaped.ReplaceAllFunc(data, func(match []byte) []byte {
+		stars := match[len("__ss") : len(match)-1]
+		if len(stars) == 1 {
+			return []byte(sentinel)
+		}
+		return []byte("__ss" + string(stars[1:]) + "_")
+	})
+}
+
+// Unescape writes the literal markers back, after the check for left placeholders.
+func Unescape(data []byte) []byte {
+	return bytes.ReplaceAll(data, []byte(sentinel), []byte(Marker))
+}
+
 // Value returns the placeholder of the variable name.
 func Value(name string) string { return valuePrefix + name + valueSuffix }
 
@@ -63,8 +88,16 @@ func Leftover(data []byte) string {
 	return ""
 }
 
+// HasPlaceholder reports whether data holds a marker or the base placeholder.
+func HasPlaceholder(data []byte) bool {
+	return bytes.Contains(data, []byte(Marker)) || bytes.Contains(data, []byte(MarkerEncoded))
+}
+
+// HasEscape reports whether data holds the escape of a literal marker.
+func HasEscape(data []byte) bool { return escaped.Match(data) }
+
 // Present reports whether data may hold a placeholder.
 func Present(data []byte) bool {
 	return bytes.Contains(data, []byte(Marker)) || bytes.Contains(data, []byte(Base)) ||
-		bytes.Contains(data, []byte(MarkerEncoded))
+		bytes.Contains(data, []byte(MarkerEncoded)) || bytes.Contains(data, []byte("__ss*"))
 }
