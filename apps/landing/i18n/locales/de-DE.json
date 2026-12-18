@@ -54,7 +54,7 @@
     },
     "files": {
       "title": "Nur deine Dateien",
-      "text": "Ein Pfad kann den Seitenordner nicht verlassen. Verzeichnisse werden nie aufgelistet, versteckte Dateien antworten mit 404, und ein Link folgt denselben Regeln wie eine Datei."
+      "text": "Ein Pfad kann den Seitenordner nicht verlassen. Der Server listet Verzeichnisse nie auf, versteckte Dateien antworten mit 404, und ein Link folgt denselben Regeln wie eine Datei."
     },
     "policy": {
       "title": "Eine Policy ohne unsicheren Code",
@@ -72,7 +72,7 @@
       "title": "Grenzen für langsame Clients",
       "text": "Header, Verbindungen und die Zeit einer Antwort sind begrenzt. Nur GET und HEAD funktionieren. Schaltest du TLS ein, spricht der Server nur TLS 1.3."
     },
-    "link": "Wie jede Garantie getestet wird"
+    "link": "Wie wir jede Garantie testen"
   },
   "how": {
     "eyebrow": "So funktioniert es",

@@ -17,6 +17,7 @@ tasks:
       - check:chart-kubeconform
       - check:chart-lint
       - check:chart-unittest
+      - check:chart-values
       - check:commits
       - check:docs-i18n
       - check:docs-lint
@@ -74,6 +75,11 @@ tasks:
       HELM_PLUGINS: "{{.ROOT_DIR}}/.task/helm-plugins"
     cmds:
       - helm unittest charts/static-server
+
+  check:chart-values:
+    desc: The reference of the chart values in the docs, in both languages, and the schema name the keys, types and defaults of values.yaml
+    cmds:
+      - python scripts/chart_docs.py check
 
   check:commits:
     desc: Commit messages of a range, by default origin/main to HEAD
