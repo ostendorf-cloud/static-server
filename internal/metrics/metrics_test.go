@@ -26,6 +26,12 @@ func TestScrape(t *testing.T) {
 		`static_server_http_requests_total{kind="not_found",status="404"} 1`,
 		"static_server_http_request_duration_seconds_bucket",
 		"go_goroutines",
+		"# TYPE static_server_http_requests_total counter",
+		"# TYPE static_server_http_request_duration_seconds histogram",
+		`static_server_http_request_duration_seconds_bucket{kind="index",le="+Inf"} 1`,
+		`static_server_http_request_duration_seconds_count{kind="index"} 1`,
+		`static_server_http_request_duration_seconds_bucket{kind="index",le="0.01"} 1`,
+		`static_server_http_request_duration_seconds_bucket{kind="index",le="0.005"} 1`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the scrape lacks %q", want)

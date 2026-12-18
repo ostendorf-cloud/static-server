@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/net/netutil"
+
 	"github.com/ostendorf-cloud/static-server/internal/health"
 	"github.com/ostendorf-cloud/static-server/internal/manifest"
 	"github.com/ostendorf-cloud/static-server/internal/metrics"
@@ -170,7 +172,7 @@ func serveSite(ctx context.Context, env map[string]string, p Process) error {
 		services[0].tls = true
 	}
 	if m != nil {
-		services = append(services, service{server: serve.NewServer(s.MetricsAddr, m.Mux(), logger)})
+		services = append(services, service{server: serve.NewServer(s.MetricsAddr, serve.MetricsHandler(m.Mux()), logger)})
 		services[1].server.WriteTimeout = 30 * time.Second
 	}
 
@@ -184,7 +186,12 @@ func serveSite(ctx context.Context, env map[string]string, p Process) error {
 			}
 			return fmt.Errorf("listen on %s: %w", svc.server.Addr, err)
 		}
-		running = append(running, serve.Service{Server: svc.server, Listener: ln, TLS: svc.tls})
+		// The site port holds at most MaxConnections open connections. The metrics port has a small cap.
+		limit := s.MaxConnections
+		if svc.server != site {
+			limit = 16
+		}
+		running = append(running, serve.Service{Server: svc.server, Listener: netutil.LimitListener(ln, limit), TLS: svc.tls})
 	}
 	return serve.Run(ctx, logger, running...)
 }

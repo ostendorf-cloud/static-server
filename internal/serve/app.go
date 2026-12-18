@@ -74,6 +74,7 @@ type App struct {
 	fsys       fs.FS
 	overlay    *substitute.Overlay
 	spa        bool
+	view       *view
 	wellKnown  map[string]bool
 	immutable  []string
 	revalidate []string
@@ -95,12 +96,12 @@ type Summary struct {
 // and builds its policy, and generates the runtime configuration file. The
 // root must hold an index.html. It fails when a placeholder is left in a file.
 func NewApp(fsys fs.FS, s settings.Settings) (*App, error) {
-	info, err := fs.Stat(fsys, indexName)
+	v, err := buildView(fsys, s.WellKnown)
 	if err != nil {
-		return nil, fmt.Errorf("the site directory needs an %s: %w", indexName, err)
+		return nil, fmt.Errorf("read the site directory: %w", err)
 	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("the site directory needs an %s that is a regular file", indexName)
+	if _, ok := v.files[indexName]; !ok {
+		return nil, fmt.Errorf("the site directory needs an %s that is a regular file inside the directory", indexName)
 	}
 	over, err := substitute.Apply(fsys, substitute.Options{
 		Values: s.Values, BasePath: s.BasePath, OriginWithBase: s.OriginWithBase,
@@ -119,6 +120,7 @@ func NewApp(fsys fs.FS, s settings.Settings) (*App, error) {
 		fsys:       over,
 		overlay:    over,
 		spa:        s.SPA,
+		view:       v,
 		wellKnown:  s.WellKnown,
 		immutable:  s.Immutable,
 		revalidate: s.Revalidate,
@@ -194,8 +196,9 @@ func (a *App) isStaleCompanion(name string) bool {
 func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Cache-Control", "no-store")
-	if doc, found := a.documents[notFoundName]; !a.spa && found {
-		if body, err := fs.ReadFile(a.fsys, notFoundName); err == nil {
+	page := a.view.files[notFoundName]
+	if doc, found := a.documents[page]; !a.spa && found {
+		if body, err := fs.ReadFile(a.fsys, page); err == nil {
 			h.Set("Content-Type", contentTypes[".html"])
 			h.Set("Content-Security-Policy", doc.CSP)
 			h.Set("Content-Length", strconv.Itoa(len(body)))
@@ -220,50 +223,37 @@ func (a *App) serveConfig(w http.ResponseWriter, r *http.Request) {
 // cleanPath returns the path in its normal form with a leading slash.
 func cleanPath(urlPath string) string { return path.Clean("/" + urlPath) }
 
-// resolve maps a URL path to the name of the file to serve, below the root.
-// In the mode spa a path that is no file and has no extension is a route of the
-// app and gets the index. In the mode site such a path is not found, and a
+// resolve maps a URL path to the name of the real file to serve, below the root.
+// In the mode spa a path that is no file and whose last segment has no dot is a route of
+// the app and gets the index. In the mode site such a path is not found, and a
 // directory without an index.html is not found either. It reports false for a
-// path that must not be served.
+// path that must not be served. The page 404.html is served only as the body of a 404.
 func (a *App) resolve(urlPath string) (string, bool) {
 	if strings.ContainsAny(urlPath, "\x00\\") {
 		return "", false
 	}
 	name := strings.TrimPrefix(cleanPath(urlPath), "/")
+	index := a.view.files[indexName]
 	if name == "" {
-		return indexName, true
+		return index, true
 	}
-	segments := strings.Split(name, "/")
-	for i, segment := range segments {
-		if !strings.HasPrefix(segment, ".") {
-			continue
-		}
-		// Only the names the manifest lists are served below /.well-known/.
-		if i == 0 && segment == wellKnownDir && len(segments) > 1 && a.wellKnown[segments[1]] {
-			continue
-		}
+	if !hiddenOK(name, a.wellKnown, false) || name == notFoundName {
 		return "", false
 	}
-	fallback := a.spa && segments[0] != wellKnownDir
-	info, err := fs.Stat(a.fsys, name)
+	fallback := a.spa && name != wellKnownDir && !strings.HasPrefix(name, wellKnownDir+"/")
 	switch {
-	case err == nil && info.IsDir():
-		if index := name + "/" + indexName; a.isFile(index) {
-			return index, true
+	case a.view.dirs[name]:
+		if target, ok := a.view.files[name+"/"+indexName]; ok {
+			return target, true
 		}
-		return indexName, fallback
-	case err == nil:
-		return name, true
+		return index, fallback
+	case a.view.files[name] != "":
+		return a.view.files[name], true
 	case path.Ext(name) == "":
-		return indexName, fallback
+		return index, fallback
 	default:
 		return "", false
 	}
-}
-
-func (a *App) isFile(name string) bool {
-	info, err := fs.Stat(a.fsys, name)
-	return err == nil && info.Mode().IsRegular()
 }
 
 // cacheControl is long for files below an immutable prefix and revalidates

@@ -25,7 +25,10 @@ func Check(ctx context.Context, listenAddr string, useTLS bool) error {
 	if err != nil {
 		return fmt.Errorf("parse listen address: %w", err)
 	}
-	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
+	// The check only ever calls the loopback address of the container. A host name, an unspecified
+	// address or any other address in the listen address is replaced, so the check cannot be made
+	// to call another host.
+	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
 		host = "127.0.0.1"
 	}
 	scheme := "http"

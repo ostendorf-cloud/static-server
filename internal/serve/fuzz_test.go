@@ -16,6 +16,7 @@ import (
 	"github.com/ostendorf-cloud/static-server/internal/manifest"
 	"github.com/ostendorf-cloud/static-server/internal/serve"
 	"github.com/ostendorf-cloud/static-server/internal/settings"
+	"github.com/ostendorf-cloud/static-server/internal/token"
 )
 
 // FuzzResolvePath sends any request path to a site on a real directory that has
@@ -44,6 +45,13 @@ func FuzzResolvePath(f *testing.F) {
 		f.Skipf("no symlinks here: %v", err)
 	}
 	must(os.Symlink("..", filepath.Join(site, "up")))
+	// Links inside the tree: to a hidden file, to a hidden folder, and to a file with a placeholder.
+	must(os.WriteFile(filepath.Join(site, "placeholder.txt"), []byte("origin "+token.Value("origin")), 0o600))
+	must(os.Symlink(".env", filepath.Join(site, "envlink.txt")))
+	must(os.Symlink(".well-known", filepath.Join(site, "wk")))
+	must(os.Symlink("sub/.git", filepath.Join(site, "gitlink")))
+	must(os.Symlink("placeholder.txt", filepath.Join(site, "phlink.txt")))
+	must(os.Symlink("../placeholder.txt", filepath.Join(site, "sub", "phlink2.txt")))
 	root, err := os.OpenRoot(site)
 	must(err)
 	f.Cleanup(func() { _ = root.Close() })
@@ -63,6 +71,7 @@ func FuzzResolvePath(f *testing.F) {
 		"/", "/.env", "/../secret.txt", "/%2e%2e/secret.txt", "/link.txt", "/up/secret.txt", "/sub/.git/config",
 		"/.well-known/security.txt", "/.well-known/other.txt", "/sub/page.txt", "//.env", "/sub/../.env", "/.env%00",
 		"/.well-known/security.txt/../other.txt", "/\\.env", "/sub//.git/config",
+		"/envlink.txt", "/wk/other.txt", "/wk/security.txt", "/gitlink/config", "/phlink.txt", "/sub/phlink2.txt",
 	} {
 		f.Add(seed)
 	}
@@ -80,6 +89,9 @@ func FuzzResolvePath(f *testing.F) {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
 			body := rec.Body.String()
+			if strings.Contains(body, token.Marker) {
+				t.Fatalf("%s: GET %q serves a placeholder: %q", mode, target, body)
+			}
 			if strings.Contains(body, "SECRET") {
 				t.Fatalf("%s: GET %q leaks a secret: %q", mode, target, body)
 			}

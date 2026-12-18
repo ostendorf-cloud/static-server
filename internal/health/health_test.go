@@ -3,6 +3,7 @@
 package health_test
 
 import (
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -37,6 +38,13 @@ func TestCheck(t *testing.T) {
 	}
 	if err := health.Check(t.Context(), addr(secure), false); err == nil {
 		t.Error("plain HTTP to a TLS server counts as healthy")
+	}
+	// Only the loopback is ever called: another host in the address is replaced.
+	_, port, _ := net.SplitHostPort(addr(ok))
+	for _, host := range []string{"no-such-host.invalid", "10.255.255.1", "example.com", "0.0.0.0", ""} {
+		if err := health.Check(t.Context(), net.JoinHostPort(host, port), false); err != nil {
+			t.Errorf("host %q: %v", host, err)
+		}
 	}
 	if err := health.Check(t.Context(), "not an address", false); err == nil {
 		t.Error("a bad address counts as healthy")

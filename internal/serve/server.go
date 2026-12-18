@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,11 +29,11 @@ const (
 	HealthPath = "/healthz"
 
 	maxHeaderBytes = 16 << 10
-	// writeWindow is how long one write may take. Every write that succeeds
-	// moves the deadline, so a slow client that makes progress is not cut.
-	writeWindow   = 15 * time.Second
-	headerRequest = "X-Request-ID"
-	hstsValue     = "max-age=31536000; includeSubDomains"
+	headerRequest  = "X-Request-ID"
+	hstsValue      = "max-age=31536000"
+	hstsSubdomain  = "; includeSubDomains"
+	// maxStreams is how many requests one HTTP/2 connection may have open at once.
+	maxStreams = 100
 )
 
 type ctxKey int
@@ -56,11 +57,20 @@ type Options struct {
 	NoIndex bool
 	// Headers are extra headers of every answer.
 	Headers map[string]string
+	// HSTSIncludeSubdomains adds includeSubDomains to Strict-Transport-Security.
+	HSTSIncludeSubdomains bool
+	// ResponseFloor and MinRate bound the time of a response: its size divided by MinRate
+	// bytes per second, at least ResponseFloor. The time does not move when the client reads.
+	ResponseFloor time.Duration
+	MinRate       int
 }
 
 // OptionsOf takes the options of the handler from the settings.
 func OptionsOf(s settings.Settings) Options {
-	return Options{BasePath: s.BasePath, BehindTLSProxy: s.BehindTLSProxy, NoIndex: s.NoIndex, Headers: s.Headers}
+	return Options{
+		BasePath: s.BasePath, BehindTLSProxy: s.BehindTLSProxy, NoIndex: s.NoIndex, Headers: s.Headers,
+		HSTSIncludeSubdomains: s.HSTSIncludeSubdomains, ResponseFloor: s.ResponseFloor, MinRate: s.MinRate,
+	}
 }
 
 // Handler is the whole server: request ID and log line, security headers,
@@ -100,7 +110,7 @@ func Handler(app *App, o Options, logger *slog.Logger, m *metrics.Metrics) http.
 	})
 	h = methodMiddleware(h)
 	h = securityHeaders(h, app.BaseCSP(), o)
-	return observe(h, logger, m, app.ConfigPath())
+	return observe(h, logger, m, app.ConfigPath(), o)
 }
 
 // methodMiddleware answers everything but GET and HEAD with 405.
@@ -128,7 +138,11 @@ func securityHeaders(next http.Handler, csp string, o Options) http.Handler {
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		if o.BehindTLSProxy || r.TLS != nil {
-			h.Set("Strict-Transport-Security", hstsValue)
+			value := hstsValue
+			if o.HSTSIncludeSubdomains {
+				value += hstsSubdomain
+			}
+			h.Set("Strict-Transport-Security", value)
 		}
 		if o.NoIndex {
 			h.Set("X-Robots-Tag", "noindex, nofollow")
@@ -137,20 +151,36 @@ func securityHeaders(next http.Handler, csp string, o Options) http.Handler {
 	})
 }
 
-// recorder remembers the status and the size of an answer.
+// recorder remembers the status and the size of an answer, and sets the time it may take.
 type recorder struct {
 	http.ResponseWriter
-	rc     *http.ResponseController
-	status int
-	bytes  int
+	rc       *http.ResponseController
+	floor    time.Duration
+	minRate  int
+	status   int
+	bytes    int
+	deadline bool
 }
 
-// extendDeadline gives the answer another writeWindow to make progress.
-func (r *recorder) extendDeadline() {
-	_ = r.rc.SetWriteDeadline(time.Now().Add(writeWindow)) // Not every writer supports it.
+// limit sets the write deadline of the answer once, when its size is known. The time is the size
+// divided by the slowest rate, at least the floor. It does not move when the client reads, so a
+// client that reads a byte at a time cannot hold the connection longer than that.
+func (r *recorder) limit() {
+	if r.deadline {
+		return
+	}
+	r.deadline = true
+	allowed := r.floor
+	if size, err := strconv.ParseInt(r.Header().Get("Content-Length"), 10, 64); err == nil && r.minRate > 0 {
+		if byRate := time.Duration(size) * time.Second / time.Duration(r.minRate); byRate > allowed {
+			allowed = byRate
+		}
+	}
+	_ = r.rc.SetWriteDeadline(time.Now().Add(allowed)) // Not every writer supports it.
 }
 
 func (r *recorder) WriteHeader(status int) {
+	r.limit()
 	if r.status == 0 {
 		r.status = status
 	}
@@ -158,10 +188,10 @@ func (r *recorder) WriteHeader(status int) {
 }
 
 func (r *recorder) Write(b []byte) (int, error) {
+	r.limit()
 	if r.status == 0 {
 		r.status = http.StatusOK
 	}
-	r.extendDeadline()
 	n, err := r.ResponseWriter.Write(b)
 	r.bytes += n
 	return n, err
@@ -170,9 +200,18 @@ func (r *recorder) Write(b []byte) (int, error) {
 // Unwrap lets http.ResponseController reach the real writer.
 func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
+// WithResponseLimits gives every answer of next a time of at most its size divided by minRate
+// bytes per second, at least floor. The time does not move while the client reads.
+func WithResponseLimits(next http.Handler, floor time.Duration, minRate int) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := &recorder{ResponseWriter: w, rc: http.NewResponseController(w), floor: floor, minRate: minRate}
+		next.ServeHTTP(rec, r)
+	})
+}
+
 // observe sets the request ID and writes one log line per request. The probe
 // of the health check logs at debug level.
-func observe(next http.Handler, logger *slog.Logger, m *metrics.Metrics, configPath string) http.Handler {
+func observe(next http.Handler, logger *slog.Logger, m *metrics.Metrics, configPath string, o Options) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		id := r.Header.Get(headerRequest)
@@ -184,8 +223,10 @@ func observe(next http.Handler, logger *slog.Logger, m *metrics.Metrics, configP
 		ctx := context.WithValue(r.Context(), keyLogger, reqLogger)
 		r = r.WithContext(ctx)
 
-		rec := &recorder{ResponseWriter: w, rc: http.NewResponseController(w)}
-		rec.extendDeadline()
+		rec := &recorder{ResponseWriter: w, rc: http.NewResponseController(w), floor: o.ResponseFloor, minRate: o.MinRate}
+		if rec.floor == 0 {
+			rec.floor = 30 * time.Second
+		}
 		defer func() {
 			status := rec.status
 			if status == 0 {
@@ -262,8 +303,23 @@ func NewServer(addr string, h http.Handler, logger *slog.Logger) *http.Server {
 		ReadTimeout:       15 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    maxHeaderBytes,
+		HTTP2:             &http.HTTP2Config{MaxConcurrentStreams: maxStreams},
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
+}
+
+// MetricsHandler gives the answers of the metrics port the same kind of headers as the site: the
+// port has no sign-in, so it must not be framed, sniffed or cached.
+func MetricsHandler(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Service is a server with the listener it serves on. With TLS the server

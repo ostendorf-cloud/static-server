@@ -190,3 +190,59 @@ func TestOnlyTLS13IsSpoken(t *testing.T) {
 		t.Errorf("version %x, protocol %q", state.Version, state.NegotiatedProtocol)
 	}
 }
+
+// A replacement with the same size and the same time is a change: the content decides.
+func TestAReplacementWithTheSameSizeAndTimeIsSeen(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	certFile, keyFile := filepath.Join(dir, "tls.crt"), filepath.Join(dir, "tls.key")
+	stamp := time.Now().Add(-time.Hour)
+	writePair(t, certFile, keyFile, "first.example.com", stamp)
+	clk := &clock{now: time.Now()}
+	r, err := tlsreload.New(certFile, keyFile, clk.Now, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same length of the name, same time stamp.
+	writePair(t, certFile, keyFile, "other1.example.com", stamp)
+	clk.now = clk.now.Add(2 * tlsreload.CheckInterval)
+	c, err := r.GetCertificate(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := commonName(t, c); got != "other1.example.com" {
+		t.Errorf("certificate = %q, want the replacement", got)
+	}
+}
+
+// A handshake does not wait for a reload that another handshake is doing.
+func TestAHandshakeDoesNotWaitForAReload(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	certFile, keyFile := filepath.Join(dir, "tls.crt"), filepath.Join(dir, "tls.key")
+	writePair(t, certFile, keyFile, "first.example.com", time.Now())
+	clk := &clock{now: time.Now()}
+	r, err := tlsreload.New(certFile, keyFile, clk.Now, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Make the key file a directory that cannot be read quickly is not possible here, so the
+	// check is that many parallel handshakes at the moment a reload is due all return a certificate.
+	clk.now = clk.now.Add(2 * tlsreload.CheckInterval)
+	done := make(chan string, 32)
+	for range 32 {
+		go func() {
+			c, err := r.GetCertificate(nil)
+			if err != nil || c == nil {
+				done <- "none"
+				return
+			}
+			done <- commonName(t, c)
+		}()
+	}
+	for range 32 {
+		if got := <-done; got != "first.example.com" {
+			t.Errorf("a handshake got %q", got)
+		}
+	}
+}
