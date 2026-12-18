@@ -27,7 +27,7 @@ func TestSiteModeHasRealNotFounds(t *testing.T) {
 	}{
 		{"/", 200, "<p>home</p>"},
 		{"/index.html", 200, "<p>home</p>"},
-		{"/guide", 200, "<title>guide</title>"},
+		{"/guide", 301, `href="/guide/"`},
 		{"/guide/", 200, "<title>guide</title>"},
 		{"/missing", 404, "<p>gone</p>"},
 		{"/missing.js", 404, "<p>gone</p>"},

@@ -41,6 +41,26 @@ type Process struct {
 	// Version and Revision are set by the linker.
 	Version  string
 	Revision string
+	// Terminal says that a person reads the output on a terminal. The log is then text, unless
+	// the operator chose a format.
+	Terminal bool
+}
+
+// IsTerminal reports whether a file is a terminal.
+func IsTerminal(f *os.File) bool {
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+// logHandler returns the handler of the log: the format the operator chose, or text on a
+// terminal and JSON anywhere else. The text form quotes every value that holds a space, a
+// control character or a quote, so a request cannot draw on the terminal.
+func logHandler(w io.Writer, format string, terminal bool, level slog.Leveler) slog.Handler {
+	options := &slog.HandlerOptions{Level: level}
+	if format == settings.LogFormatText || (format == "" && terminal) {
+		return slog.NewTextHandler(w, options)
+	}
+	return slog.NewJSONHandler(w, options)
 }
 
 // Run executes the command in args and returns the exit code: 0 fine, 1 the
@@ -80,7 +100,7 @@ func Run(ctx context.Context, args []string, p Process) int {
 		err = serveSite(ctx, in, p)
 	}
 	if err != nil {
-		logger := slog.New(slog.NewJSONHandler(p.Stderr, nil))
+		logger := slog.New(logHandler(p.Stderr, settings.LogFormat(in.env), p.Terminal, slog.LevelInfo))
 		logger.ErrorContext(ctx, "command failed", "command", args[0], "error", err)
 		return 1
 	}
@@ -260,7 +280,7 @@ func serveSite(ctx context.Context, in input, p Process) error {
 	if err != nil {
 		return err
 	}
-	logger := slog.New(slog.NewJSONHandler(p.Stdout, &slog.HandlerOptions{Level: s.LogLevel}))
+	logger := slog.New(logHandler(p.Stdout, s.LogFormat, p.Terminal, s.LogLevel))
 	logger.InfoContext(ctx, "starting", "version", p.Version, "revision", p.Revision, "dir", s.Dir,
 		"mode", mode(s), "public_url", s.PublicURL, "tls", s.TLSCertFile != "", "metrics", s.MetricsAddr != "")
 
@@ -278,7 +298,10 @@ func serveSite(ctx context.Context, in input, p Process) error {
 		Max: s.MaxConnections, PerClient: s.MaxConnectionsPerClient, PerProxy: s.MaxRequestsPerProxy,
 		Trusted: s.TrustedProxies, SlowRate: s.SlowRate, SlowShare: s.SlowShare,
 	})
-	site := serve.NewServer(s.ListenAddr, limiter.Requests(serve.Handler(app, serve.OptionsOf(s), logger, m)), logger)
+	options := serve.OptionsOf(s)
+	// The end of the context is the start of the shutdown.
+	options.Stopping = ctx.Done()
+	site := serve.NewServer(s.ListenAddr, limiter.Requests(serve.Handler(app, options, logger, m)), logger)
 	site.IdleTimeout = s.IdleTimeout
 	site.ConnState = limiter.ConnState
 	services := []service{{server: site}}

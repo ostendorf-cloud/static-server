@@ -145,7 +145,8 @@ func TestEveryAnswerCarriesTheSecurityHeaders(t *testing.T) {
 		code           int
 	}{
 		{http.MethodGet, "/", 200},
-		{http.MethodGet, "/guide", 200},
+		{http.MethodGet, "/guide", 301},
+		{http.MethodGet, "/guide/", 200},
 		{http.MethodGet, "/assets/app.abc123.js", 200},
 		{http.MethodGet, "/robots.txt", 200},
 		{http.MethodGet, "/missing", 404},
@@ -221,7 +222,7 @@ func TestInlineCodeGetsItsHashAndNothingElse(t *testing.T) {
 	t.Parallel()
 	h := build(t, siteFiles(), "", nil)
 	home := get(t, h, "/").Header().Get("Content-Security-Policy")
-	other := get(t, h, "/guide").Header().Get("Content-Security-Policy")
+	other := get(t, h, "/guide/").Header().Get("Content-Security-Policy")
 	if !strings.Contains(home, "script-src 'self' 'sha256-") || strings.Contains(other, "script-src 'self' 'sha256-") {
 		t.Errorf("hashes: home %q, guide %q", home, other)
 	}

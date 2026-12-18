@@ -47,6 +47,7 @@ var mirrors = []Flag{
 	{Name: "tls-cert", Variable: "TLS_CERT_FILE", Usage: "certificate file, set together with --tls-key"},
 	{Name: "tls-key", Variable: "TLS_KEY_FILE", Usage: "key file"},
 	{Name: "log-level", Variable: "LOG_LEVEL", Usage: "debug, info, warn or error"},
+	{Name: "log-format", Variable: "LOG_FORMAT", Usage: "json or text, by default text on a terminal and json anywhere else"},
 }
 
 // Names of the flags that mirror no single variable.

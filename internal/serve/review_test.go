@@ -104,11 +104,14 @@ func TestALinkInTheTreeFollowsEveryRule(t *testing.T) {
 		"/nested/deep.txt":   "origin is https://example.com",
 		"/dirlink/page.html": "<p>sub https://example.com</p>",
 		"/dirlink/":          "<p>sub index</p>",
-		"/dirlink":           "<p>sub index</p>",
 	} {
 		if r := get(t, h, target); r.Code != http.StatusOK || r.body != want {
 			t.Errorf("GET %s = %d %q, want %q", target, r.Code, r.body, want)
 		}
+	}
+	// A link to a directory redirects to its own name with a slash, not to the name of its target.
+	if r := get(t, h, "/dirlink"); r.Code != http.StatusMovedPermanently || r.Header().Get("Location") != "/dirlink/" {
+		t.Errorf("GET /dirlink = %d to %q, want 301 to /dirlink/", r.Code, r.Header().Get("Location"))
 	}
 	if r := get(t, h, "/link.txt"); strings.Contains(r.body, token.Marker) {
 		t.Error("a link served its target with the placeholder")

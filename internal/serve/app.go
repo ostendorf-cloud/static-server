@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
+	"net/url"
 	"path"
 	"strconv"
 	"strings"
@@ -74,6 +75,7 @@ type App struct {
 	fsys       fs.FS
 	overlay    *substitute.Overlay
 	spa        bool
+	basePath   string
 	view       *view
 	wellKnown  map[string]bool
 	immutable  []string
@@ -120,6 +122,7 @@ func NewApp(fsys fs.FS, s settings.Settings) (*App, error) {
 		fsys:       over,
 		overlay:    over,
 		spa:        s.SPA,
+		basePath:   s.BasePath,
 		view:       v,
 		wellKnown:  s.WellKnown,
 		immutable:  s.Immutable,
@@ -157,6 +160,12 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.serveConfig(w, r)
 		return
 	}
+	if target, ok := a.directory(r.URL.Path); ok {
+		target += redirectQuery(r)
+		// The target is the base path and the name of a directory of the site, so it stays on this host.
+		http.Redirect(w, r, target, http.StatusMovedPermanently) //nolint:gosec // Not an open redirect.
+		return
+	}
 	name, ok := a.resolve(r.URL.Path)
 	if !ok || a.isStaleCompanion(name) {
 		a.notFound(w, r)
@@ -179,11 +188,56 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// isStaleCompanion reports whether name is the precompressed copy (.br or .gz) of a file that the
-// settings changed. The copy still holds the placeholders of the build, so it must not be served,
-// also not when somebody asks for it by name.
+// directory returns the address with a trailing slash for a path that names a directory with an
+// index.html and has no slash at its end. A page served under the path without the slash would
+// resolve its relative links one level too high. The address is built from the name in the view,
+// never from the text of the request, and its characters are escaped.
+func (a *App) directory(urlPath string) (string, bool) {
+	if strings.HasSuffix(urlPath, "/") || strings.ContainsAny(urlPath, "\x00\\") {
+		return "", false
+	}
+	name := strings.TrimPrefix(cleanPath(urlPath), "/")
+	if name == "" || !hiddenOK(name, a.wellKnown, false) || !a.view.dirs[name] {
+		return "", false
+	}
+	if _, ok := a.view.files[name+"/"+indexName]; !ok {
+		return "", false
+	}
+	target := url.URL{Path: a.basePath + "/" + name + "/"}
+	return target.EscapedPath(), true
+}
+
+// redirectQuery returns the query of a request for the target of a redirect, with its question
+// mark, or nothing. A query goes into a header, so every byte that is no visible ASCII character
+// is written as a percent escape, and so is a number sign, which would start a fragment. The
+// query keeps its meaning, and no byte of it can end the header.
+func redirectQuery(r *http.Request) string {
+	query := r.URL.RawQuery
+	if query == "" {
+		return ""
+	}
+	const hex = "0123456789ABCDEF"
+	out := make([]byte, 0, len(query)+1)
+	out = append(out, '?')
+	for _, c := range []byte(query) {
+		if c <= ' ' || c >= 0x7f || c == '#' {
+			out = append(out, '%', hex[c>>4], hex[c&0x0f])
+			continue
+		}
+		out = append(out, c)
+	}
+	return string(out)
+}
+
+// companions lists the precompressed copies of a file in the order the server prefers them.
+var companions = []struct{ coding, suffix string }{{"br", ".br"}, {"zstd", ".zst"}, {"gzip", ".gz"}}
+
+// isStaleCompanion reports whether name is the precompressed copy (.br, .zst or .gz) of a file that
+// the settings changed. The copy still holds the placeholders of the build, so it must not be
+// served, also not when somebody asks for it by name.
 func (a *App) isStaleCompanion(name string) bool {
-	for _, suffix := range []string{".br", ".gz"} {
+	for _, c := range companions {
+		suffix := c.suffix
 		if original, found := strings.CutSuffix(name, suffix); found {
 			_, changed := a.overlay.Changed(original)
 			return changed
@@ -319,7 +373,7 @@ func (a *App) serveFile(w http.ResponseWriter, r *http.Request, name string) err
 		http.ServeContent(w, r, name, documentTime(isDocument, changed.ModTime), bytes.NewReader(changed.Gzip))
 		return nil
 	}
-	for _, enc := range []struct{ coding, suffix string }{{"br", ".br"}, {"gzip", ".gz"}} {
+	for _, enc := range companions {
 		// A file that was written again has no valid companion from the build.
 		if written || !compressible[ext] || !acceptsCoding(accept, enc.coding) {
 			continue
