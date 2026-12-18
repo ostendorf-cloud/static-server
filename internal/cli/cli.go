@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ostendorf-cloud/static-server/internal/flags"
 	"github.com/ostendorf-cloud/static-server/internal/health"
 	"github.com/ostendorf-cloud/static-server/internal/manifest"
 	"github.com/ostendorf-cloud/static-server/internal/metrics"
@@ -28,7 +30,7 @@ import (
 	"github.com/ostendorf-cloud/static-server/internal/tlsreload"
 )
 
-const usage = "usage: static-server <serve|check [--deny-source-maps]|healthcheck|version>"
+const usage = "usage: static-server <serve [flags] [dir]|check [flags] [dir]|healthcheck|version>"
 
 // Process is everything a run takes from its surroundings.
 type Process struct {
@@ -44,24 +46,38 @@ type Process struct {
 // Run executes the command in args and returns the exit code: 0 fine, 1 the
 // command failed, 2 wrong usage.
 func Run(ctx context.Context, args []string, p Process) int {
-	denyMaps := len(args) == 2 && args[0] == "check" && args[1] == "--deny-source-maps"
-	if (len(args) != 1 && !denyMaps) || !slices.Contains([]string{"serve", "check", "healthcheck", "version"}, args[0]) {
+	if len(args) == 0 || !slices.Contains([]string{flags.Serve, flags.Check, "healthcheck", "version"}, args[0]) {
 		_, _ = fmt.Fprintln(p.Stderr, usage)
 		return 2
 	}
-	if args[0] == "version" {
-		_, _ = fmt.Fprintf(p.Stdout, "static-server %s (%s)\n", p.Version, p.Revision)
-		return 0
+	in := input{env: settings.Environment(p.Environ)}
+	var parsed flags.Result
+	switch args[0] {
+	case flags.Serve, flags.Check:
+		var err error
+		if parsed, err = flags.Parse(args[0], args[1:]); err != nil {
+			_, _ = fmt.Fprintf(p.Stderr, "static-server %s: %v\n%s\nflags of %s:\n%s", args[0], err, usage, args[0], flags.Help(args[0]))
+			return 2
+		}
+		// A flag wins over the variable it mirrors.
+		maps.Copy(in.env, parsed.Env)
+		in.dir = parsed.Dir
+	default:
+		if len(args) != 1 {
+			_, _ = fmt.Fprintln(p.Stderr, usage)
+			return 2
+		}
 	}
-	env := settings.Environment(p.Environ)
 	var err error
 	switch args[0] {
+	case "version":
+		_, _ = fmt.Fprintf(p.Stdout, "static-server %s (%s)\n", p.Version, p.Revision)
 	case "healthcheck":
-		err = healthcheck(ctx, env)
-	case "check":
-		err = check(env, p.Stdout, denyMaps)
+		err = healthcheck(ctx, in.env)
+	case flags.Check:
+		err = check(in, p.Stdout, parsed.DenySourceMaps)
 	default:
-		err = serveSite(ctx, env, p)
+		err = serveSite(ctx, in, p)
 	}
 	if err != nil {
 		logger := slog.New(slog.NewJSONHandler(p.Stderr, nil))
@@ -79,10 +95,38 @@ func healthcheck(ctx context.Context, env map[string]string) error {
 	return health.Check(ctx, addr, useTLS)
 }
 
+// input is what a command reads its settings from.
+type input struct {
+	// env holds the variables of the server, with the flags written over them.
+	env map[string]string
+	// dir is the directory argument, or "" without one.
+	dir string
+}
+
 // load reads the manifest and the settings. A manifest at the default path is
 // optional. One the operator named must exist.
-func load(env map[string]string, opts settings.Options) (settings.Settings, error) {
+//
+// A directory argument changes the defaults: the server listens on the loopback address, and the
+// manifest is the file static-server.yaml inside the directory. That file is never served, and
+// neither is a manifest inside the directory that the operator named.
+func load(in input, opts settings.Options) (settings.Settings, error) {
+	env := in.env
 	path, explicit := settings.ManifestPath(env)
+	if in.dir != "" {
+		if info, err := os.Stat(in.dir); err != nil || !info.IsDir() {
+			return settings.Settings{}, fmt.Errorf("the site directory %s is not a directory", in.dir)
+		}
+		env[settings.Prefix+"DIR"] = in.dir
+		if strings.TrimSpace(env[settings.Prefix+"LISTEN_ADDR"]) == "" {
+			env[settings.Prefix+"LISTEN_ADDR"] = settings.DirListenAddr
+		}
+		opts.Private = []string{settings.ManifestName}
+		if !explicit {
+			path = filepath.Join(in.dir, settings.ManifestName)
+		} else if name, ok := inside(in.dir, path); ok {
+			opts.Private = append(opts.Private, name)
+		}
+	}
 	var m manifest.Manifest
 	file, err := os.Open(path) //nolint:gosec // The operator names the manifest.
 	switch {
@@ -175,8 +219,8 @@ func newApp(s settings.Settings) (*serve.App, func(), error) {
 // check validates the manifest, the settings and every file without serving. A
 // required variable that is not set gets a sample value, because the check runs
 // while an image is built.
-func check(env map[string]string, out io.Writer, denyMaps bool) error {
-	s, err := load(env, settings.Options{Sample: true})
+func check(in input, out io.Writer, denyMaps bool) error {
+	s, err := load(in, settings.Options{Sample: true})
 	if err != nil {
 		return err
 	}
@@ -211,8 +255,8 @@ func mode(s settings.Settings) string {
 	return manifest.ModeSite
 }
 
-func serveSite(ctx context.Context, env map[string]string, p Process) error {
-	s, err := load(env, settings.Options{})
+func serveSite(ctx context.Context, in input, p Process) error {
+	s, err := load(in, settings.Options{})
 	if err != nil {
 		return err
 	}

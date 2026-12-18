@@ -36,6 +36,14 @@ const (
 	DefaultManifestPath = "/static-server.yaml"
 )
 
+// Defaults of a run that names its directory as an argument.
+const (
+	// DirListenAddr binds the loopback address: such a run starts on a machine, not in a container.
+	DirListenAddr = "127.0.0.1:3000"
+	// ManifestName is the name of the manifest inside the directory.
+	ManifestName = "static-server.yaml"
+)
+
 // Settings is everything one run of the server needs. It is read once at start.
 type Settings struct {
 	// ListenAddr is the address the server listens on.
@@ -44,6 +52,8 @@ type Settings struct {
 	MetricsAddr string
 	// Dir is the directory with the site.
 	Dir string
+	// Private lists files below Dir that are never served, such as a manifest inside it.
+	Private []string
 	// SPA is the mode single page app. Otherwise the mode is site.
 	SPA bool
 	// PublicURL is the public address of the site with its path, without a trailing slash.
@@ -131,6 +141,8 @@ type Options struct {
 	// Sample fills a required variable that is not set with a sample value, for
 	// `check`, which runs while an image is built and has no operator values.
 	Sample bool
+	// Private lists files below the site directory that are never served.
+	Private []string
 }
 
 // Load combines the manifest with the environment and validates the result. It
@@ -144,6 +156,7 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 		ListenAddr:     r.value("LISTEN_ADDR", DefaultListenAddr),
 		MetricsAddr:    r.value("METRICS_LISTEN_ADDR", ""),
 		Dir:            r.value("DIR", DefaultDir),
+		Private:        opts.Private,
 		OriginWithBase: map[string]bool{},
 		Headers:        map[string]string{},
 		WellKnown:      map[string]bool{},
