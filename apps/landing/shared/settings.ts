@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // The build-time settings of the landing page, in one place. The page, the sitemap and the
 // canonical links read the addresses from here, and nothing else holds an address.
 //

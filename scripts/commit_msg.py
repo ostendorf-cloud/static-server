@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Checks a commit message against the commit rules.
 
 check() returns one line per problem. scripts/check_commits.py runs it over a

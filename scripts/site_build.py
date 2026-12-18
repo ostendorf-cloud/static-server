@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Builds the docs and the landing page the way their images build them.
 
 The environment of the build is read from the Containerfile, from the ENV lines of the stage that

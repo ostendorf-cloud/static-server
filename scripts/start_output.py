@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Writes the true output of the server for the landing page.
 
 The hero of the landing page shows what the example site prints when it checks and when it starts.

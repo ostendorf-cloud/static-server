@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Serves the landing page with the real server and takes screenshots of it for review.
 
 Usage:

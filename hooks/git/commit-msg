@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The commit-msg hook of git. The logic lives in scripts/commit_msg.py."""
 
 import sys

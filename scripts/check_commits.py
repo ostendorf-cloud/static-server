@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Checks the commit messages of a range against the commit rules.
 
 Usage:

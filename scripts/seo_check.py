@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Search engine checks of the landing page and the documentation, against the real server.
 
 The two sites are built as the images build them (placeholders in the files). This script starts

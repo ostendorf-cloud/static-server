@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 version: "3"
 
 vars:
@@ -26,6 +27,8 @@ tasks:
       - check:docs-typecheck
       - check:fuzz
       - check:gitignore
+      - check:licence-headers
+      - check:licence-spdx
       - check:go-lint
       - check:go-mod
       - check:go-test
@@ -180,6 +183,16 @@ tasks:
     cmds:
       - gitignore-sync check
 
+  check:licence-headers:
+    desc: Every source file starts with an SPDX line. The file set is scripts/licence_files.py
+    cmds:
+      - python scripts/check_licence_headers.py
+
+  check:licence-spdx:
+    desc: The SPDX identifier of every source file is the licence in LICENSE
+    cmds:
+      - python scripts/check_licence_spdx.py
+
   check:go-lint:
     desc: Lint and format check of the Go code
     cmds:
@@ -222,6 +235,11 @@ tasks:
     cmds:
       - golangci-lint fmt ./...
       - ruff format scripts tests
+
+  fix:licence-headers:
+    desc: Add the missing SPDX line to every source file, in the comment style of its type
+    cmds:
+      - python scripts/check_licence_headers.py --fix
 
   gitignore:sync:
     desc: Render the managed region of the .gitignore again after a tool update

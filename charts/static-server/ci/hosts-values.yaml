@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # A host for each site. Both routing resources are on, with TLS secrets and a gateway.
 ingressEnabled: true
 ingressClassName: nginx

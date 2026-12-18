@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 suite: the hardening cannot be switched off
 templates:
   - deployment.yaml

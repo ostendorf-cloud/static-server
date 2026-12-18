@@ -1,3 +1,4 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
 {{- /*
 One test pod for each enabled component. It requests the Service of the component with curl, so a
 Service that points nowhere fails the test. It asks for the health path and for the start page below

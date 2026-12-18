@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // A correction of the head that the duxt layer writes. It runs on the server and in the browser, so
 // the head the crawler reads and the head the browser keeps agree. It leaves every other tag as it is.
 //

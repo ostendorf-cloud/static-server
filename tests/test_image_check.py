@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Tests of the findings of the image check. They run without a container engine."""
 
 import sys

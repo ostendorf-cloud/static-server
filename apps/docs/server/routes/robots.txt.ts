@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { siteUrl } from '../../site'
 
 // Written once at build time: the prerender renders this route into robots.txt. No server runs.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # The hardening is off for both sites, for a platform that assigns the user itself. The landing
 # page sets its own contexts and the documentation sets none.
 landing:

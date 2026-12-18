@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 import { docsLink, type Settings } from '../../shared/settings'
 
 // The settings of the build: shared/settings.ts. They are written into every page. The file server

@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { ArrowRight, Ban, FileCheck, Gauge, Layers, LockKeyhole, PackageMinus, ShieldCheck, Wifi } from '@lucide/vue'
 

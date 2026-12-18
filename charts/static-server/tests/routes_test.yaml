@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 suite: ingress, httproute, service and network policy
 tests:
   - it: creates no Ingress and no HTTPRoute by default

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # The base image of this repository. A build passes the one that it has just built.
 ARG BASE=localhost/static-server:dev
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Installs the chart into a throwaway kind cluster with the images built from this tree.
 
 It builds the base image, the docs image and the landing image, creates a cluster, loads the

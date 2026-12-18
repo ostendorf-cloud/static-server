@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // `task landing:screenshots`: takes screenshots of the landing page for review, in both languages,
 // in light and in dark, at 1440 and at 360 pixels wide. It does not change the repository.
 //

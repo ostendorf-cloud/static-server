@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Tests of the commit range check, on a repository in a temporary directory."""
 
 import subprocess

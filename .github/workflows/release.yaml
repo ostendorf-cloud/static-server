@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # release-me opens and updates the release pull request. The merge of that pull request is the
 # approval: this workflow then tags the commit and creates the release as a draft. It builds,
 # signs and publishes the base image, the docs image and the landing image with their SBOM and
