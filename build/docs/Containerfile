@@ -24,7 +24,10 @@ ENV DOCS_SITE_URL=https://__ss_origin__.invalid/__ss_base__ \
 # The layer finds the root of the repository by a .git entry, and reads the pages from there. The
 # build reads no history, so an empty folder is enough.
 # The result is in apps/docs/.output/public.
-RUN mkdir .git && pnpm --filter @static-server/docs exec nuxt generate
+# A module that logs an error line fails the build, as the exit code does not show it.
+RUN mkdir .git && pnpm --filter @static-server/docs exec nuxt generate > /tmp/generate.log 2>&1; status=$?; \
+    cat /tmp/generate.log; \
+    test "$status" -eq 0 && ! grep -Eq '^(\[[^]]+\])?[[:space:]]*ERROR' /tmp/generate.log
 
 FROM ${BASE}
 
