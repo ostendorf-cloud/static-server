@@ -61,15 +61,20 @@ tests:
       - isNull:
           path: spec.template.spec.containers[0].livenessProbe.httpGet.scheme
 
+  # The test sets its own version, so a release that changes Chart.yaml cannot
+  # break it.
   - it: takes the image tag from the chart
+    chart:
+      version: 9.9.9
+      appVersion: 9.9.9
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/ostendorf-cloud/static-server-landing:0.0.0
+          value: ghcr.io/ostendorf-cloud/static-server-landing:9.9.9
         documentIndex: 0
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/ostendorf-cloud/static-server-docs:0.0.0
+          value: ghcr.io/ostendorf-cloud/static-server-docs:9.9.9
         documentIndex: 1
   - it: uses a digest when one is set
     set:
