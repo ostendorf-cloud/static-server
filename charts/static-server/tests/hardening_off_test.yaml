@@ -109,6 +109,9 @@ tests:
           path: spec.securityContext.runAsUser
           value: 65532
       - equal:
+          path: spec.initContainers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
           path: spec.containers[0].securityContext.readOnlyRootFilesystem
           value: true
   - it: follows the operator's contexts when the hardening is off for both
@@ -118,8 +121,88 @@ tests:
       - equal:
           path: spec.securityContext.fsGroup
           value: 1000
+        documentIndex: 0
       - equal:
-          path: spec.containers[0].securityContext.allowPrivilegeEscalation
+          path: spec.initContainers[0].securityContext.allowPrivilegeEscalation
           value: false
+        documentIndex: 0
       - isNull:
-          path: spec.containers[1].securityContext
+          path: spec.containers[0].securityContext
+        documentIndex: 1
+---
+suite: the test pods
+templates:
+  - templates/tests/test-health.yaml
+tests:
+  - it: has one pod for each enabled component
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-static-server-test-landing
+        documentIndex: 0
+  - it: has one pod when a component is off
+    set:
+      docs.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 1
+  - it: runs the server as a sidecar and finishes with the check
+    asserts:
+      - equal:
+          path: spec.restartPolicy
+          value: Never
+      - equal:
+          path: spec.initContainers[0].restartPolicy
+          value: Always
+      - equal:
+          path: spec.containers[0].args
+          value: ["healthcheck"]
+      - equal:
+          path: spec.initContainers[0].startupProbe.httpGet.path
+          value: /healthz
+  - it: checks the loopback, because the health command calls nothing else
+    asserts:
+      - contains:
+          path: spec.containers[0].env
+          content:
+            name: STATIC_SERVER_LISTEN_ADDR
+            value: 127.0.0.1:3000
+  - it: starts the server with the settings of the Deployment
+    set:
+      landing.publicUrl: https://example.com
+    asserts:
+      - contains:
+          path: spec.initContainers[0].env
+          content:
+            name: STATIC_SERVER_PUBLIC_URL
+            value: https://example.com
+        documentIndex: 0
+      - contains:
+          path: spec.initContainers[0].env
+          content:
+            name: STATIC_SERVER_LISTEN_ADDR
+            value: ":3000"
+        documentIndex: 0
+  - it: mounts the TLS secret and checks over TLS
+    set:
+      docs.tlsSecretName: docs-tls
+    asserts:
+      - equal:
+          path: spec.volumes[0].secret.secretName
+          value: docs-tls
+        documentIndex: 1
+      - equal:
+          path: spec.initContainers[0].startupProbe.httpGet.scheme
+          value: HTTPS
+        documentIndex: 1
+      - contains:
+          path: spec.containers[0].env
+          content:
+            name: STATIC_SERVER_TLS_CERT_FILE
+            value: /tls/tls.crt
+        documentIndex: 1
+      - isNull:
+          path: spec.volumes
+        documentIndex: 0

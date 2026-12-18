@@ -138,3 +138,44 @@ allowed unless the chart sets it. Argument: the list. */}}
 {{- end }}
 {{- end }}
 {{- end }}
+
+{{/* The environment of the server container of a component, as the items of an env list.
+Argument: dict "root" . "component" "landing" "values" <component values> */}}
+{{- define "static-server.containerEnv" -}}
+{{- $values := .values }}
+- name: STATIC_SERVER_LISTEN_ADDR
+  value: ":3000"
+{{- with include "static-server.publicUrl" $values }}
+- name: STATIC_SERVER_PUBLIC_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- /* The variables are always set, also to an empty value: an empty value removes the link that the image has by default. */}}
+- name: STATIC_SERVER_VAR_IMPRINT_URL
+  value: {{ .root.Values.imprintUrl | quote }}
+- name: STATIC_SERVER_VAR_PRIVACY_URL
+  value: {{ .root.Values.privacyUrl | quote }}
+{{- if eq .component "landing" }}
+- name: STATIC_SERVER_VAR_DOCS_URL
+  value: {{ include "static-server.docsUrl" .root | quote }}
+- name: STATIC_SERVER_VAR_REPOSITORY_URL
+  value: {{ $values.repositoryUrl | quote }}
+{{- end }}
+{{- if $values.metricsEnabled }}
+- name: STATIC_SERVER_METRICS_LISTEN_ADDR
+  value: "0.0.0.0:9091"
+{{- end }}
+{{- if $values.tlsSecretName }}
+- name: STATIC_SERVER_TLS_CERT_FILE
+  value: /tls/tls.crt
+- name: STATIC_SERVER_TLS_KEY_FILE
+  value: /tls/tls.key
+{{- end }}
+- name: STATIC_SERVER_BEHIND_TLS_PROXY
+  value: {{ $values.behindTlsProxy | quote }}
+- name: STATIC_SERVER_LOG_LEVEL
+  value: {{ $values.logLevel | quote }}
+{{- with $values.extraEnv }}
+{{- include "static-server.checkExtraEnv" . }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}

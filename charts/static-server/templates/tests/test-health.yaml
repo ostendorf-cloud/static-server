@@ -1,5 +1,15 @@
-{{- /* The health command of each image calls /healthz at the address it listens on. Pointed at the Service it checks the Service. */}}
-{{- $ctx := dict "root" . "component" "test" }}
+{{- /*
+One test pod for each enabled component. The pod runs the server of the component with the settings
+of its Deployment as a sidecar, and a container that calls its health check. The health command only
+ever calls the loopback address, so it cannot check a Service by name. It checks that the image starts
+with the settings of the chart and answers its health endpoint. A sidecar ends with the pod when the
+check container is done, so the pod finishes.
+*/}}
+{{- range $component := list "landing" "docs" }}
+{{- $values := index $.Values $component }}
+{{- if $values.enabled }}
+{{- $ctx := dict "root" $ "component" (printf "test-%s" $component) }}
+---
 apiVersion: v1
 kind: Pod
 metadata:
@@ -10,24 +20,47 @@ metadata:
     "helm.sh/hook": test
     "helm.sh/hook-delete-policy": before-hook-creation
 spec:
-  # A Service takes a moment to route to a new pod, so a failed check runs again.
-  restartPolicy: OnFailure
+  restartPolicy: Never
   automountServiceAccountToken: false
-  {{- with .Values.imagePullSecrets }}
+  {{- with $.Values.imagePullSecrets }}
   imagePullSecrets:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-  {{- /* The pod of the test follows the first enabled component. */}}
-  {{- $first := ternary .Values.landing .Values.docs .Values.landing.enabled }}
-  {{- with include "static-server.podSecurityContext" $first }}
+  {{- with include "static-server.podSecurityContext" $values }}
   securityContext:
     {{- . | nindent 4 }}
   {{- end }}
+  initContainers:
+    - name: server
+      restartPolicy: Always
+      image: {{ include "static-server.image" (dict "root" $ "values" $values) | quote }}
+      imagePullPolicy: {{ $values.imagePullPolicy }}
+      {{- with include "static-server.securityContext" $values }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      ports:
+        - name: http
+          containerPort: 3000
+      env:
+        {{- include "static-server.containerEnv" (dict "root" $ "component" $component "values" $values) | nindent 8 }}
+      startupProbe:
+        httpGet:
+          path: /healthz
+          port: http
+          {{- if $values.tlsSecretName }}
+          scheme: HTTPS
+          {{- end }}
+        periodSeconds: 1
+        failureThreshold: 60
+      {{- if $values.tlsSecretName }}
+      volumeMounts:
+        - name: tls
+          mountPath: /tls
+          readOnly: true
+      {{- end }}
   containers:
-    {{- range $component := list "landing" "docs" }}
-    {{- $values := index $.Values $component }}
-    {{- if $values.enabled }}
-    - name: {{ $component }}
+    - name: check
       image: {{ include "static-server.image" (dict "root" $ "values" $values) | quote }}
       imagePullPolicy: {{ $values.imagePullPolicy }}
       args: ["healthcheck"]
@@ -37,10 +70,17 @@ spec:
       {{- end }}
       env:
         - name: STATIC_SERVER_LISTEN_ADDR
-          value: {{ printf "%s:3000" (include "static-server.componentName" (dict "root" $ "component" $component)) | quote }}
+          value: "127.0.0.1:3000"
         {{- if $values.tlsSecretName }}
         - name: STATIC_SERVER_TLS_CERT_FILE
           value: /tls/tls.crt
         {{- end }}
-    {{- end }}
-    {{- end }}
+  {{- if $values.tlsSecretName }}
+  volumes:
+    - name: tls
+      secret:
+        secretName: {{ $values.tlsSecretName }}
+        defaultMode: 0440
+  {{- end }}
+{{- end }}
+{{- end }}

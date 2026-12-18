@@ -20,6 +20,16 @@ class Layouts(unittest.TestCase):
             self.assertEqual({e.component for e in expectations}, {"landing", "docs"})
 
 
+class Diagnosis(unittest.TestCase):
+    def test_a_failed_test_prints_the_pods_their_description_and_their_logs(self) -> None:
+        commands = [" ".join(c) for c in chart_install.diagnostic_commands("ns")]
+        self.assertTrue(any(c.endswith("get pods --output wide") for c in commands))
+        self.assertTrue(any("describe pods" in c for c in commands))
+        self.assertTrue(any("logs" in c and "--all-containers" in c for c in commands))
+        self.assertTrue(any("get events" in c for c in commands))
+        self.assertTrue(all("--namespace ns" in c for c in commands))
+
+
 class Commands(unittest.TestCase):
     def test_the_install_uses_the_local_images_and_never_pulls(self) -> None:
         command = chart_install.install_command("hosts-values.yaml")
