@@ -29,8 +29,8 @@ const pick = (value: unknown) => (variants as readonly string[]).includes(value 
       :model-value="variant"
       @update:model-value="(value) => pick(value) && (variant = value as Variant)"
     >
-      <UiTabsList class="mx-auto h-auto" :aria-label="t('use.variantLabel')">
-        <UiTabsTrigger v-for="item in variants" :key="item" :value="item" class="px-4 py-1.5">
+      <UiTabsList class="mx-auto h-auto max-w-full" :aria-label="t('use.variantLabel')">
+        <UiTabsTrigger v-for="item in variants" :key="item" :value="item" class="px-3 py-1.5 whitespace-normal sm:px-4">
           {{ t(variantLabels[item]) }}
         </UiTabsTrigger>
       </UiTabsList>
