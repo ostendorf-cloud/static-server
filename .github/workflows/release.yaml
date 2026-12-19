@@ -148,7 +148,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  sites:
+  site-landing:
     needs: [release, base]
     if: >-
       !cancelled() && github.event_name != 'pull_request' && needs.base.result == 'success'
@@ -158,10 +158,6 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    strategy:
-      fail-fast: false
-      matrix:
-        image: [docs, landing]
     env:
       RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
       REPO_OWNER: ${{ github.repository_owner }}
@@ -180,15 +176,48 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - run: task release:image NAME=${{ matrix.image }} PUBLISH=true
+      - run: task release:image NAME=landing PUBLISH=true
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  site-docs:
+    needs: [release, base]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' && needs.base.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+      REPO_OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: python task cosign gh
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: task release:image NAME=docs PUBLISH=true
         env:
           GH_TOKEN: ${{ github.token }}
 
   # The chart comes after the images it points at.
   chart:
-    needs: [release, sites]
+    needs: [release, site-landing, site-docs]
     if: >-
-      !cancelled() && github.event_name != 'pull_request' && needs.sites.result == 'success'
+      !cancelled() && github.event_name != 'pull_request' &&
+      needs.site-landing.result == 'success' && needs.site-docs.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
