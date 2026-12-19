@@ -99,8 +99,13 @@ func realPath(fsys fs.FS, name string) (string, error) {
 
 // buildView walks the tree and follows every link once. A name or a target that breaks a rule is
 // left out, so it answers 404.
-func buildView(fsys fs.FS, wellKnown map[string]bool, withheld []settings.Content) (*view, error) {
+func buildView(fsys fs.FS, wellKnown map[string]bool, private []string, withheld []settings.Content) (*view, error) {
 	v := &view{files: map[string]string{}, dirs: map[string]bool{".": true}, targets: map[string]bool{}}
+	// A private file is left out under its own name and under the name of every link to it. The
+	// comparison ignores case, because some file systems do.
+	isPrivate := func(target string) bool {
+		return slices.ContainsFunc(private, func(p string) bool { return strings.EqualFold(p, target) })
+	}
 	var walk func(alias, dir string, depth int, seen map[string]bool) error
 	walk = func(alias, dir string, depth int, seen map[string]bool) error {
 		if depth > maxLinks {
@@ -129,7 +134,7 @@ func buildView(fsys fs.FS, wellKnown map[string]bool, withheld []settings.Conten
 					continue
 				}
 				info, err := fs.Lstat(fsys, resolved)
-				if err != nil || !hiddenOK(resolved, wellKnown, true) {
+				if err != nil || !hiddenOK(resolved, wellKnown, true) || isPrivate(resolved) {
 					continue
 				}
 				switch {
@@ -157,7 +162,7 @@ func buildView(fsys fs.FS, wellKnown map[string]bool, withheld []settings.Conten
 					return err
 				}
 			case entry.Type().IsRegular():
-				if hiddenOK(target, wellKnown, true) {
+				if hiddenOK(target, wellKnown, true) && !isPrivate(target) {
 					v.files[name] = target
 				}
 			}

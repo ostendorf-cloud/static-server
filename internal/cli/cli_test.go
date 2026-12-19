@@ -48,7 +48,17 @@ func run(ctx context.Context, t *testing.T, environ []string, args ...string) (c
 
 func TestUsageAndVersion(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{nil, {"serve", "now"}, {"unknown"}, {"--help"}} {
+	for _, args := range [][]string{
+		nil,
+		{"serve", "now", "then"},
+		{"serve", "--unknown"},
+		{"serve", "--help"},
+		{"check", "--listen", ":1", "--listen", ":2"},
+		{"healthcheck", "now"},
+		{"version", "--listen", ":1"},
+		{"unknown"},
+		{"--help"},
+	} {
 		if code, _, stderr := run(t.Context(), t, nil, args...); code != 2 || !strings.Contains(stderr, "usage") {
 			t.Errorf("%v = %d %q, want 2 and the usage", args, code, stderr)
 		}

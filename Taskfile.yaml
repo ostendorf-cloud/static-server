@@ -193,6 +193,7 @@ tasks:
           - {pkg: ./internal/value, target: FuzzParse}
           - {pkg: ./internal/manifest, target: FuzzParse}
           - {pkg: ./internal/settings, target: FuzzLoad}
+          - {pkg: ./internal/flags, target: FuzzParse}
           - {pkg: ./internal/substitute, target: FuzzSubstitute}
           - {pkg: ./internal/substitute, target: FuzzApply}
           - {pkg: ./internal/csp, target: FuzzHashInline}
