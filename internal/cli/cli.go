@@ -26,11 +26,12 @@ import (
 	"github.com/ostendorf-cloud/static-server/internal/health"
 	"github.com/ostendorf-cloud/static-server/internal/manifest"
 	"github.com/ostendorf-cloud/static-server/internal/manual"
+	"github.com/ostendorf-cloud/static-server/internal/memfs"
 	"github.com/ostendorf-cloud/static-server/internal/metrics"
+	"github.com/ostendorf-cloud/static-server/internal/rootfs"
 	"github.com/ostendorf-cloud/static-server/internal/serve"
 	"github.com/ostendorf-cloud/static-server/internal/settings"
 	"github.com/ostendorf-cloud/static-server/internal/tlsreload"
-	"github.com/ostendorf-cloud/static-server/internal/watch"
 )
 
 const usage = "usage: static-server <serve [flags] [dir]|check [flags] [dir]|healthcheck|version|man|completion bash|zsh|fish>"
@@ -252,26 +253,20 @@ func newApp(s settings.Settings) (*serve.App, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("open the site directory: %w", err)
 	}
-	if s.Watch {
-		// Watch mode serves from a copy in memory, so a file that changes on disk reaches a visitor
-		// only with a site that passed its check.
-		files, err := watch.Copy(root.FS())
-		_ = root.Close()
-		if err != nil {
-			return nil, nil, fmt.Errorf("prepare the site: %w", err)
-		}
-		app, err := serve.NewApp(files, s)
-		if err != nil {
-			return nil, nil, fmt.Errorf("prepare the site: %w", err)
-		}
-		return app, func() {}, nil
-	}
-	app, err := serve.NewApp(root.FS(), s)
+	// The server reads every file once and serves from that copy. A file that changes on disk
+	// while the server runs does not reach a visitor: the content, the policy hashes and the
+	// validators are those of the start. Watch mode reads again when the files change. The copy
+	// has the bound of the settings, checked before a file is read.
+	files, err := memfs.Copy(rootfs.Of(root), s.MaxSiteBytes, serve.Unserved)
+	_ = root.Close()
 	if err != nil {
-		_ = root.Close()
 		return nil, nil, fmt.Errorf("prepare the site: %w", err)
 	}
-	return app, func() { _ = root.Close() }, nil
+	app, err := serve.NewApp(files, s)
+	if err != nil {
+		return nil, nil, fmt.Errorf("prepare the site: %w", err)
+	}
+	return app, func() {}, nil
 }
 
 // check validates the manifest, the settings and every file without serving. A
