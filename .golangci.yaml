@@ -6,6 +6,7 @@ run:
   # The smoke test has a build tag, so the plain test run does not build the binary.
   build-tags:
     - smoke
+    - systemd
 
 linters:
   default: none

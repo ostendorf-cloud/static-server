@@ -106,6 +106,12 @@ type Settings struct {
 	// Withheld describes files that are never served under any name, by their content: the
 	// certificate and the key of TLS.
 	Withheld []Content
+	// RedirectAddr is the address of the plain HTTP listener that only redirects to HTTPS. Empty
+	// turns it off. RedirectHosts are the hosts it may redirect to, each with an optional port.
+	RedirectAddr  string
+	RedirectHosts []string
+	// SocketActivation takes the listeners from systemd instead of opening them.
+	SocketActivation bool
 	// LogLevel is the minimum level of the log.
 	LogLevel slog.Level
 	// LogFormat is LogFormatJSON or LogFormatText, or "" when the operator chose none. Then the
@@ -259,6 +265,8 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 	if (s.TLSCertFile == "") != (s.TLSKeyFile == "") {
 		r.fail("TLS_CERT_FILE", errors.New("TLS_CERT_FILE and TLS_KEY_FILE must be set together"))
 	}
+	r.redirect(&s)
+	s.SocketActivation = r.boolean("SOCKET_ACTIVATION", false)
 
 	if err := s.LogLevel.UnmarshalText([]byte(r.value("LOG_LEVEL", "info"))); err != nil {
 		r.fail("LOG_LEVEL", errors.New("must be debug, info, warn or error"))
@@ -272,6 +280,63 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 		return Settings{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 	return s, nil
+}
+
+// maxRedirectHosts bounds the list of hosts of the redirect listener.
+const maxRedirectHosts = 32
+
+// redirect reads the settings of the listener that sends plain HTTP to HTTPS. It is off without
+// an address. It needs TLS in this server, because it sends a visitor to the HTTPS port of this
+// server. The hosts are the fixed targets: without a list the one host is that of an https
+// PUBLIC_URL.
+func (r *reader) redirect(s *Settings) {
+	s.RedirectAddr = r.value("REDIRECT_LISTEN_ADDR", "")
+	hosts := r.value("REDIRECT_HOSTS", "")
+	if s.RedirectAddr == "" {
+		if hosts != "" {
+			r.fail("REDIRECT_HOSTS", errors.New("needs REDIRECT_LISTEN_ADDR"))
+		}
+		return
+	}
+	r.checkAddr("REDIRECT_LISTEN_ADDR", s.RedirectAddr)
+	if samePort(s.RedirectAddr, s.ListenAddr) || (s.MetricsAddr != "" && samePort(s.RedirectAddr, s.MetricsAddr)) {
+		r.fail("REDIRECT_LISTEN_ADDR", errors.New("must differ from LISTEN_ADDR and METRICS_LISTEN_ADDR"))
+	}
+	if s.TLSCertFile == "" {
+		r.fail("REDIRECT_LISTEN_ADDR", errors.New("needs TLS_CERT_FILE and TLS_KEY_FILE: the redirect leads to the HTTPS port of this server"))
+	}
+	if hosts == "" {
+		origin, found := strings.CutPrefix(s.PublicOrigin, "https://")
+		if !found {
+			r.fail("REDIRECT_HOSTS", errors.New("is required unless PUBLIC_URL is an https address"))
+			return
+		}
+		hosts = origin
+	}
+	entries := strings.Split(hosts, ",")
+	if len(entries) > maxRedirectHosts {
+		r.fail("REDIRECT_HOSTS", fmt.Errorf("has more than %d hosts", maxRedirectHosts))
+		return
+	}
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		entry = strings.TrimSpace(entry)
+		origin, err := value.ParseOrigin("https://" + entry)
+		if err != nil || origin != "https://"+entry {
+			r.fail("REDIRECT_HOSTS", fmt.Errorf("%q is not a host like example.com or example.com:8443, in lower case", entry))
+			continue
+		}
+		name := entry
+		if h, _, err := net.SplitHostPort(entry); err == nil {
+			name = h
+		}
+		if seen[name] {
+			r.fail("REDIRECT_HOSTS", fmt.Errorf("names the host %s twice", name))
+			continue
+		}
+		seen[name] = true
+		s.RedirectHosts = append(s.RedirectHosts, entry)
+	}
 }
 
 // ListenAddr reads the one setting the health check needs, and whether it uses TLS.
