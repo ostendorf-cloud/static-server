@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"sync/atomic"
+	"time"
+
+	"github.com/ostendorf-cloud/static-server/internal/metrics"
+	"github.com/ostendorf-cloud/static-server/internal/rootfs"
+	"github.com/ostendorf-cloud/static-server/internal/serve"
+	"github.com/ostendorf-cloud/static-server/internal/settings"
+	"github.com/ostendorf-cloud/static-server/internal/watch"
+)
+
+// live is the handler of the site in watch mode. A reload replaces what it serves in one step,
+// so a request sees the old site or the new one and never a mix.
+type live struct {
+	current atomic.Pointer[http.Handler]
+}
+
+func (l *live) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	(*l.current.Load()).ServeHTTP(w, r)
+}
+
+// siteHandler loads the settings and the files and returns the handler of the site.
+func siteHandler(ctx context.Context, in input, logger *slog.Logger, m *metrics.Metrics) (http.Handler, error) {
+	s, err := load(in, settings.Options{})
+	if err != nil {
+		return nil, err
+	}
+	// In watch mode the app holds its files in memory and keeps no directory open.
+	app, _, err := newApp(s)
+	if err != nil {
+		return nil, err
+	}
+	options := serve.OptionsOf(s)
+	options.Stopping = ctx.Done()
+	return serve.Handler(app, options, logger, m), nil
+}
+
+// watchSite reads the site again when its files or its manifest change, until ctx ends. A site
+// that fails its check is not served: the handler keeps the last good state. The addresses, TLS
+// and the limits of the listeners are those of the start.
+func watchSite(ctx context.Context, in input, dir string, l *live, logger *slog.Logger, m *metrics.Metrics) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		logger.ErrorContext(ctx, "watch", "error", err)
+		return
+	}
+	defer func() { _ = root.Close() }()
+	// The look opens files without waiting, so a pipe that appears in the directory cannot hold it.
+	files := rootfs.Of(root)
+	snapshot := func() (watch.State, error) {
+		// A manifest outside the directory is part of the state.
+		manifestState := "none"
+		if path, explicit := settings.ManifestPath(in.env); explicit {
+			if info, err := os.Stat(path); err == nil {
+				manifestState = fmt.Sprintf("%d %d", info.Size(), info.ModTime().UnixNano())
+			}
+		}
+		return watch.Look(files, manifestState)
+	}
+	reload := func() error {
+		handler, err := siteHandler(ctx, in, logger, m)
+		if err != nil {
+			return err
+		}
+		l.current.Store(&handler)
+		return nil
+	}
+	ticker := time.NewTicker(watch.Interval)
+	defer ticker.Stop()
+	watch.Run(ctx, ticker.C, snapshot, reload, logger)
+}
