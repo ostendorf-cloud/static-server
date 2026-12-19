@@ -108,6 +108,26 @@ type Settings struct {
 	Withheld []Content
 	// LogLevel is the minimum level of the log.
 	LogLevel slog.Level
+	// LogFormat is LogFormatJSON or LogFormatText, or "" when the operator chose none. Then the
+	// format follows the output: text on a terminal, JSON anywhere else.
+	LogFormat string
+}
+
+// The formats of the log.
+const (
+	LogFormatJSON = "json"
+	LogFormatText = "text"
+)
+
+// LogFormat reads the format of the log alone, for a message that is written before the settings
+// are loaded or because they are wrong. A value that is no format counts as none.
+func LogFormat(env map[string]string) string {
+	switch v := strings.ToLower(strings.TrimSpace(env[Prefix+"LOG_FORMAT"])); v {
+	case LogFormatJSON, LogFormatText:
+		return v
+	default:
+		return ""
+	}
 }
 
 // Content names a file by what it holds: its size and the SHA-256 hash of its bytes.
@@ -242,6 +262,9 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 
 	if err := s.LogLevel.UnmarshalText([]byte(r.value("LOG_LEVEL", "info"))); err != nil {
 		r.fail("LOG_LEVEL", errors.New("must be debug, info, warn or error"))
+	}
+	if s.LogFormat = LogFormat(env); s.LogFormat == "" && r.value("LOG_FORMAT", "") != "" {
+		r.fail("LOG_FORMAT", errors.New("must be json or text"))
 	}
 	r.unknownVariables(m)
 

@@ -40,6 +40,10 @@ func FuzzResolvePath(f *testing.F) {
 	must(os.WriteFile(filepath.Join(site, ".well-known", "other.txt"), []byte("SECRET-DOT"), 0o600))
 	must(os.WriteFile(filepath.Join(site, ".well-known", "security.txt"), []byte("Contact: x"), 0o600))
 	must(os.WriteFile(filepath.Join(site, "sub", "page.txt"), []byte("page"), 0o600))
+	// Directories with an index: a request without the slash at the end redirects.
+	must(os.MkdirAll(filepath.Join(site, "docs", "deep"), 0o750))
+	must(os.WriteFile(filepath.Join(site, "docs", "index.html"), []byte("<p>docs</p>"), 0o600))
+	must(os.WriteFile(filepath.Join(site, "docs", "deep", "index.html"), []byte("<p>deep</p>"), 0o600))
 	if err := os.Symlink("../secret.txt", filepath.Join(site, "link.txt")); err != nil {
 		f.Skipf("no symlinks here: %v", err)
 	}
@@ -71,6 +75,7 @@ func FuzzResolvePath(f *testing.F) {
 		"/.well-known/security.txt", "/.well-known/other.txt", "/sub/page.txt", "//.env", "/sub/../.env", "/.env%00",
 		"/.well-known/security.txt/../other.txt", "/\\.env", "/sub//.git/config",
 		"/envlink.txt", "/wk/other.txt", "/wk/security.txt", "/gitlink/config", "/phlink.txt", "/sub/phlink2.txt",
+		"/docs", "//docs", "/docs/deep", "/docs/deep/..", "/sub/../docs", "/%2Fdocs", "/%5Cdocs", "/up/site/docs", "/docs%00",
 	} {
 		f.Add(seed)
 	}
@@ -97,6 +102,11 @@ func FuzzResolvePath(f *testing.F) {
 			if rec.Code != http.StatusOK && rec.Code != http.StatusNotFound && rec.Code != http.StatusMovedPermanently &&
 				rec.Code != http.StatusNotModified && rec.Code != http.StatusRequestedRangeNotSatisfiable {
 				t.Fatalf("%s: GET %q = %d", mode, target, rec.Code)
+			}
+			// A redirect leads to a directory of the site with a slash at its end, on this host.
+			if location := rec.Header().Get("Location"); rec.Code == http.StatusMovedPermanently &&
+				location != "/docs/" && location != "/docs/deep/" {
+				t.Fatalf("%s: GET %q redirects to %q", mode, target, location)
 			}
 		}
 	})
