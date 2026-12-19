@@ -16,7 +16,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"slices"
-	"testing/fstest"
 	"time"
 )
 
@@ -169,59 +168,6 @@ func readSmall(fsys fs.FS, name string) (data []byte, what string) {
 		return nil, "unreadable"
 	}
 	return data, fmt.Sprintf("content %x", sha256.Sum256(data))
-}
-
-// MaxBytes bounds the files that Copy holds in memory.
-const MaxBytes = 1 << 30
-
-// Copy reads the files, directories and links below fsys into memory and returns them as a file
-// system. Watch mode serves from such a copy: a file that changes on disk does not reach a
-// visitor before the changed site passed its check, and a site that fails keeps being served
-// from the last good copy.
-func Copy(fsys fs.FS) (fs.FS, error) {
-	files := fstest.MapFS{}
-	var entries int
-	var total int64
-	err := fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if name == "." {
-			return nil
-		}
-		if entries++; entries > MaxEntries {
-			return errTooLarge
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		file := &fstest.MapFile{Mode: info.Mode(), ModTime: info.ModTime()}
-		switch {
-		case d.Type()&fs.ModeSymlink != 0:
-			target, err := fs.ReadLink(fsys, name)
-			if err != nil {
-				return err
-			}
-			file.Data = []byte(target)
-		case d.Type().IsRegular():
-			if total += info.Size(); total > MaxBytes {
-				return fmt.Errorf("the site has more than %d bytes: watch mode holds it in memory", MaxBytes)
-			}
-			if file.Data, err = fs.ReadFile(fsys, name); err != nil {
-				return err
-			}
-		case !d.IsDir():
-			// A device, a pipe or a socket is no part of a site.
-			return nil
-		}
-		files[name] = file
-		return nil
-	})
-	if err != nil {
-		return nil, fmt.Errorf("read the site directory into memory: %w", err)
-	}
-	return files, nil
 }
 
 // Run looks at the site on every tick until ctx ends. When the snapshot differs from the one of
