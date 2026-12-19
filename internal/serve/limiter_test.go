@@ -21,15 +21,43 @@ import (
 // limited starts a server behind a limiter and returns its address.
 func limited(t *testing.T, limiter *serve.Limiter, handler http.Handler) string {
 	t.Helper()
+	addr, _ := limitedWithIdle(t, limiter, handler)
+	return addr
+}
+
+// limitedWithIdle starts a server behind a limiter. The channel gets a value each time the limiter
+// has marked a connection as idle. A client has its answer before the server marks the connection,
+// so a test that depends on the order of the idle connections waits for the value.
+func limitedWithIdle(t *testing.T, limiter *serve.Limiter, handler http.Handler) (string, <-chan struct{}) {
+	t.Helper()
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
+	idle := make(chan struct{}, 64)
 	srv := serve.NewServer("", limiter.Requests(handler), slog.New(slog.DiscardHandler))
-	srv.ConnState = limiter.ConnState
+	srv.ConnState = func(c net.Conn, state http.ConnState) {
+		limiter.ConnState(c, state)
+		if state == http.StateIdle {
+			select {
+			case idle <- struct{}{}:
+			default:
+			}
+		}
+	}
 	go func() { _ = srv.Serve(limiter.Listener(ln)) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	return ln.Addr().String()
+	return ln.Addr().String(), idle
+}
+
+// awaitIdle waits until the limiter has marked one more connection as idle.
+func awaitIdle(t *testing.T, idle <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-idle:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the server did not mark the connection as idle")
+	}
 }
 
 var ok = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
@@ -75,11 +103,13 @@ func closed(conn net.Conn) bool {
 // gets an answer at once, and the connection that was idle the longest is the one that closes.
 func TestIdleConnectionsCannotFillTheCap(t *testing.T) {
 	t.Parallel()
-	addr := limited(t, serve.NewLimiter(serve.LimiterOptions{Max: 5}), ok)
+	addr, idle := limitedWithIdle(t, serve.NewLimiter(serve.LimiterOptions{Max: 5}), ok)
 	var conns []net.Conn
 	var readers []*bufio.Reader
 	for range 5 {
 		c, r := keepAlive(t, addr)
+		// The next connection opens only when this one is idle, so they are idle in this order.
+		awaitIdle(t, idle)
 		conns = append(conns, c)
 		readers = append(readers, r)
 	}
@@ -87,6 +117,7 @@ func TestIdleConnectionsCannotFillTheCap(t *testing.T) {
 	if status := request(t, conns[4], readers[4], ""); status != http.StatusOK {
 		t.Fatalf("a held connection answered %d", status)
 	}
+	awaitIdle(t, idle)
 
 	start := time.Now()
 	sixth, sixthReader := keepAlive(t, addr)
