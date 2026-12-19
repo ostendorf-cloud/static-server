@@ -32,7 +32,8 @@ var commands = []command{
 	{flags.Serve, "serve [flags] [dir]", "Serves the site. With a directory it listens on 127.0.0.1:3000 and reads static-server.yaml inside the directory as the manifest."},
 	{flags.Check, "check [flags] [dir]", "Validates the manifest, the settings and every file, as serve does, without listening."},
 	{"healthcheck", "healthcheck", "Calls /healthz on the listen address of the server."},
-	{"version", "version", "Prints the version and the revision."},
+	{"version", "version | --version", "Prints the version and the revision. The flag and the command print the same line."},
+	{"help", "help | --help | -h", "Prints the usage."},
 	{"man", "man", "Prints this page."},
 	{"completion", "completion bash|zsh|fish", "Prints the completion of a shell."},
 	{"service", "service install [--allow-any-path] [flags] dir | service uninstall", "Windows only. Registers the server as a service that starts serve with these flags and this directory at every boot, or stops and removes that service. The program, the directory and a named manifest must lie below the folder of installed programs, unless --allow-any-path is given."},
@@ -116,6 +117,7 @@ func Completion(shell string) (string, error) {
 	for _, c := range commands {
 		names = append(names, c.name)
 	}
+	names = append(names, "--version", "--help", "-h")
 	for _, o := range options() {
 		flagsOf = append(flagsOf, "--"+o.name)
 	}
@@ -195,6 +197,8 @@ func fishCompletion() string {
 	for _, c := range commands {
 		line("complete -c static-server -n __fish_use_subcommand -a %s -d %s", c.name, quote(c.text))
 	}
+	line("complete -c static-server -n __fish_use_subcommand -l version -d 'Prints the version and the revision'")
+	line("complete -c static-server -n __fish_use_subcommand -l help -s h -d 'Prints the usage'")
 	for _, o := range options() {
 		condition := "serve check"
 		if o.checkOnly {

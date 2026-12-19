@@ -57,14 +57,29 @@ func TestUsageAndVersion(t *testing.T) {
 		{"healthcheck", "now"},
 		{"version", "--listen", ":1"},
 		{"unknown"},
-		{"--help"},
+		{"--version", "now"},
+		{"--help", "now"},
+		{"help", "now"},
+		{"-h", "now"},
+		{"-v"},
 	} {
 		if code, _, stderr := run(t.Context(), t, nil, args...); code != 2 || !strings.Contains(stderr, "usage") {
 			t.Errorf("%v = %d %q, want 2 and the usage", args, code, stderr)
 		}
 	}
-	if code, out, _ := run(t.Context(), t, nil, "version"); code != 0 || out != "static-server 1.2.3 (abc)\n" {
-		t.Errorf("version = %d %q", code, out)
+	for _, arg := range []string{"version", "--version"} {
+		if code, out, errOut := run(t.Context(), t, nil, arg); code != 0 || out != "static-server 1.2.3 (abc)\n" || errOut != "" {
+			t.Errorf("%s = %d %q %q", arg, code, out, errOut)
+		}
+	}
+}
+
+func TestHelpPrintsTheUsageOnStandardOutput(t *testing.T) {
+	t.Parallel()
+	for _, arg := range []string{"help", "--help", "-h"} {
+		if code, out, errOut := run(t.Context(), t, nil, arg); code != 0 || !strings.HasPrefix(out, "usage: static-server") || errOut != "" {
+			t.Errorf("%s = %d %q %q, want 0 and the usage on standard output", arg, code, out, errOut)
+		}
 	}
 }
 
