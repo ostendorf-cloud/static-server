@@ -34,7 +34,7 @@ import (
 	"github.com/ostendorf-cloud/static-server/internal/tlsreload"
 )
 
-const usage = "usage: static-server <serve [flags] [dir]|check [flags] [dir]|healthcheck|version|man|completion bash|zsh|fish|service install [flags] <dir>|service uninstall>"
+const usage = "usage: static-server <serve [flags] [dir]|check [flags] [dir]|healthcheck|version|--version|help|--help|man|completion bash|zsh|fish|service install [flags] <dir>|service uninstall>"
 
 // The commands that print the man page and a completion.
 const (
@@ -76,6 +76,17 @@ func logHandler(w io.Writer, format string, terminal bool, level slog.Leveler) s
 // Run executes the command in args and returns the exit code: 0 fine, 1 the
 // command failed, 2 wrong usage.
 func Run(ctx context.Context, args []string, p Process) int {
+	// The flag --version is the command version, and --help, -h and help print the usage on
+	// standard output. Each takes no further argument.
+	if len(args) == 1 {
+		switch args[0] {
+		case "--version":
+			args = []string{"version"}
+		case "help", "--help", "-h":
+			_, _ = fmt.Fprintln(p.Stdout, usage)
+			return 0
+		}
+	}
 	if len(args) > 0 && args[0] == commandService {
 		return serviceCommand(ctx, args[1:], p)
 	}

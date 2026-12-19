@@ -13,7 +13,7 @@ import (
 	"github.com/ostendorf-cloud/static-server/internal/manual"
 )
 
-var commands = []string{"serve", "check", "healthcheck", "version", "man", "completion", "service"}
+var commands = []string{"serve", "check", "healthcheck", "version", "help", "man", "completion", "service"}
 
 func TestTheManPageNamesEveryCommandAndFlag(t *testing.T) {
 	t.Parallel()

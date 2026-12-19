@@ -127,8 +127,12 @@ func TestTheBinaryServesADirectory(t *testing.T) {
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
-	if out, err := run("version"); err != nil || !strings.HasPrefix(out, "static-server ") {
-		t.Fatalf("version = %q, %v", out, err)
+	command, err := run("version")
+	if err != nil || !strings.HasPrefix(command, "static-server ") {
+		t.Fatalf("version = %q, %v", command, err)
+	}
+	if flag, err := run("--version"); err != nil || flag != command {
+		t.Fatalf("--version = %q, %v, want %q", flag, err, command)
 	}
 	if out, err := run("check", site); err != nil || !strings.Contains(out, "ok: mode site, 2 HTML documents") {
 		t.Fatalf("check = %q, %v", out, err)
