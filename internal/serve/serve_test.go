@@ -118,13 +118,14 @@ func TestContentTypes(t *testing.T) {
 
 func TestPrecompressedCompanionsAreServed(t *testing.T) {
 	t.Parallel()
+	br, gz := pack(t, "br", "plain"), pack(t, "gzip", "plain")
 	files := fstest.MapFS{
-		"index.html": {Data: []byte("<p>x</p>")}, "app.js": {Data: []byte("plain")}, "app.js.br": {Data: []byte("BROTLI")},
-		"app.js.gz": {Data: []byte("GZIP")}, "app.css": {Data: []byte("css")},
+		"index.html": {Data: []byte("<p>x</p>")}, "app.js": {Data: []byte("plain")}, "app.js.br": {Data: br},
+		"app.js.gz": {Data: gz}, "app.css": {Data: []byte("css")},
 	}
 	h := build(t, files, "", nil)
 	for _, tt := range []struct{ accept, wantEncoding, wantBody string }{
-		{"br, gzip", "br", "BROTLI"}, {"gzip", "gzip", "GZIP"}, {"gzip;q=0, br;q=0", "", "plain"}, {"", "", "plain"}, {"identity", "", "plain"},
+		{"br, gzip", "br", string(br)}, {"gzip", "gzip", string(gz)}, {"gzip;q=0, br;q=0", "", "plain"}, {"", "", "plain"}, {"identity", "", "plain"},
 	} {
 		r := do(t, h, http.MethodGet, "/app.js", map[string]string{"Accept-Encoding": tt.accept})
 		if r.Header().Get("Content-Encoding") != tt.wantEncoding || r.body != tt.wantBody {
@@ -142,7 +143,7 @@ func TestPrecompressedCompanionsAreServed(t *testing.T) {
 
 func TestPrecompressedCopiesGetTheirOwnETag(t *testing.T) {
 	t.Parallel()
-	files := fstest.MapFS{"index.html": {Data: []byte("<p>x</p>")}, "app.js": {Data: []byte("plain")}, "app.js.gz": {Data: []byte("GZIP")}}
+	files := fstest.MapFS{"index.html": {Data: []byte("<p>x</p>")}, "app.js": {Data: []byte("plain")}, "app.js.gz": {Data: pack(t, "gzip", "plain")}}
 	h := build(t, files, "", nil)
 	plain := get(t, h, "/app.js").Header().Get("ETag")
 	gz := do(t, h, http.MethodGet, "/app.js", map[string]string{"Accept-Encoding": "gzip"}).Header().Get("ETag")
@@ -161,7 +162,7 @@ func TestSubstitutedFilesAreCompressedAtStartAndStaleCopiesAreNotServed(t *testi
 		"app.js.br":       {Data: []byte("STALE-BROTLI")},
 		"page.html":       {Data: []byte(page)},
 		"untouched.js":    {Data: []byte("1")},
-		"untouched.js.gz": {Data: []byte("OK-GZIP")},
+		"untouched.js.gz": {Data: pack(t, "gzip", "1")},
 	}
 	h := build(t, files, "", map[string]string{"PUBLIC_URL": "https://example.com"})
 
@@ -189,7 +190,7 @@ func TestSubstitutedFilesAreCompressedAtStartAndStaleCopiesAreNotServed(t *testi
 			t.Errorf("GET %s = %d %q: a stale copy is served", target, r.Code, r.body)
 		}
 	}
-	if r := do(t, h, http.MethodGet, "/untouched.js", map[string]string{"Accept-Encoding": "gzip"}); r.body != "OK-GZIP" {
+	if r := do(t, h, http.MethodGet, "/untouched.js", map[string]string{"Accept-Encoding": "gzip"}); r.body != string(pack(t, "gzip", "1")) {
 		t.Errorf("a copy of an unchanged file = %q", r.body)
 	}
 	html := do(t, h, http.MethodGet, "/page.html", map[string]string{"Accept-Encoding": "gzip"})

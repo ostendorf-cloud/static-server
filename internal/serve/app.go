@@ -130,6 +130,9 @@ func NewApp(fsys fs.FS, s settings.Settings) (*App, error) {
 		baseCSP:    csp.Policy(options, csp.Hashes{}),
 		documents:  docs,
 	}
+	if err := app.verifyCompanions(); err != nil {
+		return nil, fmt.Errorf("prepare the files: %w", err)
+	}
 	if s.RuntimeConfigPath != "" {
 		body, err := json.Marshal(s.RuntimeConfig)
 		if err != nil {
