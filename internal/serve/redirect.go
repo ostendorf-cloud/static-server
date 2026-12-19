@@ -90,13 +90,15 @@ func RedirectHandler(hosts []string, logger *slog.Logger) http.Handler {
 			http.Error(w, "misdirected request", http.StatusMisdirectedRequest)
 			return
 		}
-		path := r.URL.Path
-		if !strings.HasPrefix(path, "/") {
-			path = "/" + path
-		}
+		// The target is the scheme and a host of the list, then the path of the request after
+		// exactly one slash that this code writes. The path never forms the start of the
+		// target, so a path with more slashes or a backslash stays a path on that host.
 		location := url.URL{
-			Scheme: "https", Host: target, Path: path, RawPath: r.URL.RawPath,
+			Scheme: "https", Host: target, Path: "/" + strings.TrimPrefix(r.URL.Path, "/"),
 			RawQuery: strings.TrimPrefix(redirectQuery(r), "?"),
+		}
+		if raw := r.URL.RawPath; raw != "" {
+			location.RawPath = "/" + strings.TrimPrefix(raw, "/")
 		}
 		// The host is an entry of the list of the operator, so the target is one of them.
 		http.Redirect(w, r, location.String(), http.StatusMovedPermanently) //nolint:gosec // Not an open redirect.

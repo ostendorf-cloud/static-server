@@ -3,6 +3,7 @@
 package serve_test
 
 import (
+	"bufio"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -82,6 +83,33 @@ func TestTheRedirectListenerSendsNoOtherHostAnywhere(t *testing.T) {
 			if rec.Header().Get("Content-Security-Policy") == "" || rec.Header().Get("Cache-Control") != "no-store" {
 				t.Errorf("the answer for Host %.60q lacks a header: %v", host, rec.Header())
 			}
+		}
+	}
+}
+
+// TestTheRedirectTargetKeepsTheHostForParsedRequests sends request lines through the parser of
+// the standard library, so a path arrives as a server sees it, and reads the target back as a
+// client does.
+func TestTheRedirectTargetKeepsTheHostForParsedRequests(t *testing.T) {
+	t.Parallel()
+	for _, target := range []string{
+		"//evil.example/", "/\\evil.example/", "/%2f/evil.example", "/%5cevil.example", "/a\\b",
+		"///evil.example", "http://example.com//evil.example/", "http://example.com/\\evil.example",
+		"http://other.example/x", "*",
+	} {
+		req, err := http.ReadRequest(bufio.NewReader(strings.NewReader("GET " + target + " HTTP/1.1\r\nHost: example.com\r\n\r\n")))
+		if err != nil {
+			continue
+		}
+		rec := httptest.NewRecorder()
+		serve.RedirectHandler(redirectHosts, slog.New(slog.DiscardHandler)).ServeHTTP(rec, req)
+		if rec.Code == http.StatusMisdirectedRequest {
+			continue
+		}
+		location := rec.Header().Get("Location")
+		u, err := url.Parse(location)
+		if err != nil || u.Scheme != "https" || u.Host != "example.com" || !strings.HasPrefix(location, "https://example.com/") {
+			t.Errorf("request target %q gives the Location %q (%v), want a path on https://example.com", target, location, err)
 		}
 	}
 }
