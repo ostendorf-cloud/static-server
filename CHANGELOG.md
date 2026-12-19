@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.1.1](https://github.com/ostendorf-cloud/static-server/compare/v0.1.0...v0.1.1) (2026-12-19)
+
+### Bug Fixes
+
+- **serve:** keep the TLS key and certificate out of the served files ([#26](https://github.com/ostendorf-cloud/static-server/pull/26))
+- **release:** build every run with the recipe of the workflow ([#25](https://github.com/ostendorf-cloud/static-server/pull/25))
+- **release:** let a manual run build with the current recipe ([#24](https://github.com/ostendorf-cloud/static-server/pull/24))
+- **release:** build the sites on the build platform ([#20](https://github.com/ostendorf-cloud/static-server/pull/20))
+
 ## v0.1.0 (2026-12-18)
 
 ### Features
