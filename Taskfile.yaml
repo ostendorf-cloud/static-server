@@ -44,7 +44,13 @@ tasks:
       - check:scripts-lint
       - check:scripts-test
       - check:seo
+      - check:smoke
       - check:spelling
+
+  check:smoke:
+    desc: Builds the binary, starts it on a directory and requests pages and the files that must stay private. Runs on every system that gets a release
+    cmds:
+      - go test -tags smoke -count=1 ./internal/smoke
 
   check:spelling:
     desc: English text uses American spelling. A line marked spelling-ok with a reason is exempt
