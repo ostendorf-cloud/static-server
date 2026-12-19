@@ -37,6 +37,15 @@ type view struct {
 	targets map[string]bool
 }
 
+// Unserved reports whether a file or a directory can never be served under any name, so the
+// server does not need to read it: its own name starts with a dot, and it is neither
+// /.well-known nor a folder of a Kubernetes mount. It is the coarse form of hiddenOK, which
+// decides for each served name.
+func Unserved(name string) bool {
+	base := path.Base(name)
+	return strings.HasPrefix(base, ".") && base != wellKnownDir && !atomicWriter.MatchString(base)
+}
+
 // hiddenOK reports whether a path may be served: no segment starts with a dot, except a listed
 // name below /.well-known/. A target may also pass through the folders of a Kubernetes mount.
 func hiddenOK(name string, wellKnown map[string]bool, target bool) bool {
