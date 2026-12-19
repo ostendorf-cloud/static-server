@@ -10,6 +10,7 @@ import (
 
 // TestTheBinaryHasFewDependencies keeps the supply chain of the server short: a library for the
 // metrics format would bring protobuf and procfs, and the manifest and the HTML need two modules.
+// The third, golang.org/x/sys, speaks to the service control manager of Windows.
 func TestTheBinaryHasFewDependencies(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("go.mod")
@@ -23,7 +24,7 @@ func TestTheBinaryHasFewDependencies(t *testing.T) {
 		}
 	}
 	for _, line := range strings.Split(text, "\n") {
-		if strings.Contains(line, "go.yaml.in/yaml/v3") || strings.Contains(line, "golang.org/x/net") {
+		if strings.Contains(line, "go.yaml.in/yaml/v3") || strings.Contains(line, "golang.org/x/net") || strings.Contains(line, "golang.org/x/sys") {
 			if strings.Contains(line, "// indirect") {
 				t.Errorf("a direct dependency is marked indirect: %s", line)
 			}

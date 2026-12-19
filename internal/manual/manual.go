@@ -35,6 +35,7 @@ var commands = []command{
 	{"version", "version", "Prints the version and the revision."},
 	{"man", "man", "Prints this page."},
 	{"completion", "completion bash|zsh|fish", "Prints the completion of a shell."},
+	{"service", "service install [--allow-any-path] [flags] dir | service uninstall", "Windows only. Registers the server as a service that starts serve with these flags and this directory at every boot, or stops and removes that service. The program, the directory and a named manifest must lie below the folder of installed programs, unless --allow-any-path is given."},
 }
 
 // option is one flag for the man page and the completions.
@@ -147,6 +148,9 @@ _static_server() {
         completion)
             COMPREPLY=($(compgen -W "%s" -- "$cur"))
             ;;
+        service)
+            COMPREPLY=($(compgen -W "install uninstall" -- "$cur"))
+            ;;
     esac
 }
 complete -o filenames -F _static_server static-server
@@ -173,6 +177,9 @@ _static_server() {
             ;;
         completion)
             compadd -a shells
+            ;;
+        service)
+            compadd install uninstall
             ;;
     esac
 }
@@ -201,5 +208,6 @@ func fishCompletion() string {
 	}
 	line("complete -c static-server -n '__fish_seen_subcommand_from serve check' -a '(__fish_complete_directories)'")
 	line("complete -c static-server -n '__fish_seen_subcommand_from completion' -a %s", quote(strings.Join(Shells(), " ")))
+	line("complete -c static-server -n '__fish_seen_subcommand_from service' -a 'install uninstall'")
 	return b.String()
 }

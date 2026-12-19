@@ -55,9 +55,9 @@ tasks:
       - go test -tags smoke,systemd -count=1 -v -run '^TestTheSampleUnitsServe$' ./internal/smoke
 
   check:smoke:
-    desc: Builds the binary, starts it on a directory and requests pages and the files that must stay private. Runs on every system that gets a release
+    desc: Builds the binary, starts it on a directory and requests pages and the files that must stay private. On Windows in CI it also installs, starts and removes the service. Runs on every system that gets a release, and names each test in its output
     cmds:
-      - go test -tags smoke -count=1 ./internal/smoke
+      - go test -tags smoke -count=1 -v ./internal/smoke
 
   check:spelling:
     desc: English text uses American spelling. A line marked spelling-ok with a reason is exempt
