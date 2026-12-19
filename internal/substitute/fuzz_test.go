@@ -66,6 +66,9 @@ func FuzzSubstitute(f *testing.F) {
 	f.Add("https://example.com", "https://docs.example.com", "https://git.example.com/org", "Example Org", "before ", " after")
 	f.Add("https://example.com/app", "", "", "", "", "")
 	f.Add("http://localhost:3000", "https://example.com/a", "https://x.example/?q=1", "a (b)", "<b>", "</b>")
+	// A finding of the fuzzer: the text before the placeholder is the byte sequence that the server
+	// keeps for itself.
+	f.Add("http://0", "0", "0", "0", "\x00ss\x00", "0")
 	f.Fuzz(func(t *testing.T, public, a, b, c, pre, post string) {
 		public, err := value.ParsePublicURL(public)
 		if err != nil {
@@ -84,8 +87,15 @@ func FuzzSubstitute(f *testing.F) {
 		o := substitute.Options{Values: values, BasePath: base, OriginWithBase: map[string]bool{"llms.txt": true}}
 		// The text around a placeholder stays as it is, and a value writes exactly itself.
 		if values["c"] != "" && !strings.ContainsAny(pre+post, "_%*") {
-			out, err := substitute.Content("a.txt", []byte(pre+token.Value("c")+post), o)
-			if err != nil || string(out) != pre+values["c"]+post {
+			file := []byte(pre + token.Value("c") + post)
+			out, err := substitute.Content("a.txt", file, o)
+			switch {
+			case token.HasSentinel(file):
+				// The server keeps this byte sequence for itself and refuses a file that holds it.
+				if err == nil {
+					t.Fatalf("a file with the byte sequence of the server was accepted: %q", out)
+				}
+			case err != nil || string(out) != pre+values["c"]+post:
 				t.Fatalf("the text around a placeholder changed: %q, %v", out, err)
 			}
 		}
