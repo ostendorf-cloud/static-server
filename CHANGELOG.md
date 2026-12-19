@@ -1,5 +1,24 @@
 # Changelog
 
+## [v0.2.0](https://github.com/ostendorf-cloud/static-server/compare/v0.1.1...v0.2.0) (2026-12-19)
+
+### Features
+
+- **cli:** accept --version ([#38](https://github.com/ostendorf-cloud/static-server/pull/38))
+- **cli:** run as a Windows service ([#34](https://github.com/ostendorf-cloud/static-server/pull/34))
+- **serve:** watch mode for local development ([#32](https://github.com/ostendorf-cloud/static-server/pull/32))
+- **cli:** man page and shell completions ([#31](https://github.com/ostendorf-cloud/static-server/pull/31))
+- **serve:** socket activation and a redirect listener ([#30](https://github.com/ostendorf-cloud/static-server/pull/30))
+- **serve:** directory redirect, text log, zstd copies, health on stop ([#27](https://github.com/ostendorf-cloud/static-server/pull/27))
+- **serve:** flags and a directory argument ([#16](https://github.com/ostendorf-cloud/static-server/pull/16))
+
+### Bug Fixes
+
+- **landing:** show the flag of the current language in the switch ([#39](https://github.com/ostendorf-cloud/static-server/pull/39))
+- **release:** start the formula description without an article ([#37](https://github.com/ostendorf-cloud/static-server/pull/37))
+- **serve:** check that a precompressed copy holds the bytes of its file ([#35](https://github.com/ostendorf-cloud/static-server/pull/35))
+- **serve:** read every file once at start and serve from memory ([#33](https://github.com/ostendorf-cloud/static-server/pull/33))
+
 ## [v0.1.1](https://github.com/ostendorf-cloud/static-server/compare/v0.1.0...v0.1.1) (2026-12-19)
 
 ### Bug Fixes
