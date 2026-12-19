@@ -120,25 +120,26 @@ func TestARedirectStaysOnTheHost(t *testing.T) {
 
 func TestZstandardCompanionsAreServed(t *testing.T) {
 	t.Parallel()
+	br, zst, gz, cssZst := pack(t, "br", "plain"), pack(t, "zstd", "plain"), pack(t, "gzip", "plain"), pack(t, "zstd", "css")
 	files := fstest.MapFS{
 		"index.html": {Data: []byte("<p>x</p>")},
-		"app.js":     {Data: []byte("plain")}, "app.js.br": {Data: []byte("BROTLI")},
-		"app.js.zst": {Data: []byte("ZSTD")}, "app.js.gz": {Data: []byte("GZIP")},
-		"app.css": {Data: []byte("css")}, "app.css.zst": {Data: []byte("CSS-ZSTD")}, "app.css.gz": {Data: []byte("CSS-GZIP")},
+		"app.js":     {Data: []byte("plain")}, "app.js.br": {Data: br},
+		"app.js.zst": {Data: zst}, "app.js.gz": {Data: gz},
+		"app.css": {Data: []byte("css")}, "app.css.zst": {Data: cssZst}, "app.css.gz": {Data: pack(t, "gzip", "css")},
 		"photo.png": {Data: []byte("png")}, "photo.png.zst": {Data: []byte("PNG-ZSTD")},
 		"changed.js":     {Data: []byte("var u='" + token.Value("origin") + "';")},
 		"changed.js.zst": {Data: []byte("STALE-ZSTD-WITH-" + token.Value("origin"))},
 	}
 	h := build(t, files, "", map[string]string{"PUBLIC_URL": "https://example.com"})
 	for _, tt := range []struct{ target, accept, wantEncoding, wantBody string }{
-		{"/app.js", "zstd", "zstd", "ZSTD"},
-		{"/app.js", "gzip, zstd", "zstd", "ZSTD"},
-		{"/app.js", "zstd, br, gzip", "br", "BROTLI"},
-		{"/app.js", "ZSTD;q=0.5", "zstd", "ZSTD"},
-		{"/app.js", "zstd;q=0, gzip", "gzip", "GZIP"},
+		{"/app.js", "zstd", "zstd", string(zst)},
+		{"/app.js", "gzip, zstd", "zstd", string(zst)},
+		{"/app.js", "zstd, br, gzip", "br", string(br)},
+		{"/app.js", "ZSTD;q=0.5", "zstd", string(zst)},
+		{"/app.js", "zstd;q=0, gzip", "gzip", string(gz)},
 		{"/app.js", "zstd;q=0", "", "plain"},
 		{"/app.js", "zstdx, xzstd", "", "plain"},
-		{"/app.css", "br, zstd, gzip", "zstd", "CSS-ZSTD"},
+		{"/app.css", "br, zstd, gzip", "zstd", string(cssZst)},
 		// A type that the server does not compress has no copy.
 		{"/photo.png", "zstd", "", "png"},
 	} {
