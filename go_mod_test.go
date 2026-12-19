@@ -10,7 +10,9 @@ import (
 
 // TestTheBinaryHasFewDependencies keeps the supply chain of the server short: a library for the
 // metrics format would bring protobuf and procfs, and the manifest and the HTML need two modules.
-// The third, golang.org/x/sys, speaks to the service control manager of Windows.
+// The third, golang.org/x/sys, speaks to the service control manager of Windows. Two more decode
+// Brotli and Zstandard, which the standard library cannot, so the server can check at start that
+// a precompressed copy holds the bytes of its file.
 func TestTheBinaryHasFewDependencies(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile("go.mod")
