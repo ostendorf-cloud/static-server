@@ -7,10 +7,11 @@
 # A manual run with a tag repeats the publish for that existing tag, for example after a failure.
 # It works only on the default branch, and the tag must be on the default branch and have a
 # release. A repeat completes what is missing: an image that is in the registry is only signed if
-# it has no signature. A version in the registry is never overwritten. A manual run builds the
-# content of the tag, but the site images with the build recipe of the commit that the run
-# started on (build/docs/Containerfile and build/landing/Containerfile), because a repeat repairs
-# a failed publish and the repair can be in that recipe.
+# it has no signature. A version in the registry is never overwritten. Every run builds the
+# content of the tag, but the site images with the build recipe of the commit of the workflow
+# (build/docs/Containerfile and build/landing/Containerfile), because a run can finish an earlier
+# release that failed, and the repair can be in that recipe. A push to main resumes a release
+# that is still a draft in the same way.
 #
 # Needs the variable GH_APP_RELEASE_CLIENT_ID and the secret GH_APP_RELEASE_PRIVATE_KEY of a GitHub App that is
 # installed on this repository with write access to contents, pull requests and issues.
@@ -179,12 +180,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # A manual run repairs a failed publish, and the repair can be in the build recipe. So it
-      # takes the two Containerfiles from the commit that the run started on. The content of the
-      # site stays that of the tag, and HEAD stays on the tag, so the revision label is unchanged.
+      # A run can finish an earlier release that failed, and the repair can be in the build
+      # recipe. So every run takes the two Containerfiles from the commit of the workflow. The
+      # content of the site stays that of the tag, and HEAD stays on the tag, so the revision label
+      # is unchanged. When the tag is the commit of the workflow, the step changes nothing.
       # The repository is public, so the fetch needs no credential.
-      - name: Take the build recipe from the commit of the run
-        if: github.event_name == 'workflow_dispatch'
+      - name: Take the build recipe from the commit of the workflow
         run: |
           git fetch --depth=1 origin "$GITHUB_SHA"
           git checkout "$GITHUB_SHA" -- build/docs/Containerfile build/landing/Containerfile
@@ -220,12 +221,12 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # A manual run repairs a failed publish, and the repair can be in the build recipe. So it
-      # takes the two Containerfiles from the commit that the run started on. The content of the
-      # site stays that of the tag, and HEAD stays on the tag, so the revision label is unchanged.
+      # A run can finish an earlier release that failed, and the repair can be in the build
+      # recipe. So every run takes the two Containerfiles from the commit of the workflow. The
+      # content of the site stays that of the tag, and HEAD stays on the tag, so the revision label
+      # is unchanged. When the tag is the commit of the workflow, the step changes nothing.
       # The repository is public, so the fetch needs no credential.
-      - name: Take the build recipe from the commit of the run
-        if: github.event_name == 'workflow_dispatch'
+      - name: Take the build recipe from the commit of the workflow
         run: |
           git fetch --depth=1 origin "$GITHUB_SHA"
           git checkout "$GITHUB_SHA" -- build/docs/Containerfile build/landing/Containerfile
