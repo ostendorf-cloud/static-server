@@ -112,6 +112,8 @@ type Settings struct {
 	RedirectHosts []string
 	// SocketActivation takes the listeners from systemd instead of opening them.
 	SocketActivation bool
+	// Watch reads the site again when its files change. It is for local development.
+	Watch bool
 	// LogLevel is the minimum level of the log.
 	LogLevel slog.Level
 	// LogFormat is LogFormatJSON or LogFormatText, or "" when the operator chose none. Then the
@@ -267,6 +269,16 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 	}
 	r.redirect(&s)
 	s.SocketActivation = r.boolean("SOCKET_ACTIVATION", false)
+	// Watching is for a person who builds a site on this machine. A server that others reach
+	// serves what was checked once at start, so watching needs a loopback address of its own.
+	if s.Watch = r.boolean("WATCH", false); s.Watch {
+		if !loopback(s.ListenAddr) {
+			r.fail("WATCH", errors.New("needs a loopback LISTEN_ADDR such as 127.0.0.1:3000: watching is for local development"))
+		}
+		if s.SocketActivation {
+			r.fail("WATCH", errors.New("does not work with SOCKET_ACTIVATION: the address of a socket is not known to be a loopback address"))
+		}
+	}
 
 	if err := s.LogLevel.UnmarshalText([]byte(r.value("LOG_LEVEL", "info"))); err != nil {
 		r.fail("LOG_LEVEL", errors.New("must be debug, info, warn or error"))
@@ -280,6 +292,17 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 		return Settings{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 	return s, nil
+}
+
+// loopback reports whether a listen address names a loopback address and nothing else. An address
+// without a host listens on every interface.
+func loopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.Zone() == "" && ip.IsLoopback()
 }
 
 // maxRedirectHosts bounds the list of hosts of the redirect listener.

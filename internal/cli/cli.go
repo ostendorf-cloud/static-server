@@ -30,6 +30,7 @@ import (
 	"github.com/ostendorf-cloud/static-server/internal/serve"
 	"github.com/ostendorf-cloud/static-server/internal/settings"
 	"github.com/ostendorf-cloud/static-server/internal/tlsreload"
+	"github.com/ostendorf-cloud/static-server/internal/watch"
 )
 
 const usage = "usage: static-server <serve [flags] [dir]|check [flags] [dir]|healthcheck|version|man|completion bash|zsh|fish>"
@@ -251,6 +252,20 @@ func newApp(s settings.Settings) (*serve.App, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("open the site directory: %w", err)
 	}
+	if s.Watch {
+		// Watch mode serves from a copy in memory, so a file that changes on disk reaches a visitor
+		// only with a site that passed its check.
+		files, err := watch.Copy(root.FS())
+		_ = root.Close()
+		if err != nil {
+			return nil, nil, fmt.Errorf("prepare the site: %w", err)
+		}
+		app, err := serve.NewApp(files, s)
+		if err != nil {
+			return nil, nil, fmt.Errorf("prepare the site: %w", err)
+		}
+		return app, func() {}, nil
+	}
 	app, err := serve.NewApp(root.FS(), s)
 	if err != nil {
 		_ = root.Close()
@@ -328,7 +343,16 @@ func serveSite(ctx context.Context, in input, p Process) error {
 	options := serve.OptionsOf(s)
 	// The end of the context is the start of the shutdown.
 	options.Stopping = ctx.Done()
-	site := serve.NewServer(s.ListenAddr, limiter.Requests(serve.Handler(app, options, logger, m)), logger)
+	handler := serve.Handler(app, options, logger, m)
+	if s.Watch {
+		// Watch mode serves through a handler that a reload can replace.
+		replaceable, first := &live{}, handler
+		replaceable.current.Store(&first)
+		handler = replaceable
+		logger.WarnContext(ctx, "watch mode is on: the server reads the site again when its files change. It is for local development")
+		go watchSite(ctx, in, s.Dir, replaceable, logger, m)
+	}
+	site := serve.NewServer(s.ListenAddr, limiter.Requests(handler), logger)
 	site.IdleTimeout = s.IdleTimeout
 	services := []service{{name: activation.Site, server: site, limiter: limiter}}
 	if s.TLSCertFile != "" {
