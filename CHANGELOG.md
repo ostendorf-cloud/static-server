@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.2.0](https://github.com/ostendorf-cloud/static-server/compare/v0.1.1...v0.2.0) (2026-12-19)
+
+### Features
+
+- **serve:** socket activation and a redirect listener ([#30](https://github.com/ostendorf-cloud/static-server/pull/30))
+- **serve:** directory redirect, text log, zstd copies, health on stop ([#27](https://github.com/ostendorf-cloud/static-server/pull/27))
+- **serve:** flags and a directory argument ([#16](https://github.com/ostendorf-cloud/static-server/pull/16))
+
 ## [v0.1.1](https://github.com/ostendorf-cloud/static-server/compare/v0.1.0...v0.1.1) (2026-12-19)
 
 ### Bug Fixes
