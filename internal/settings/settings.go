@@ -93,8 +93,17 @@ type Settings struct {
 	// TLSCertFile and TLSKeyFile turn TLS on. Both are empty or both are set.
 	TLSCertFile string
 	TLSKeyFile  string
+	// Withheld describes files that are never served under any name, by their content: the
+	// certificate and the key of TLS.
+	Withheld []Content
 	// LogLevel is the minimum level of the log.
 	LogLevel slog.Level
+}
+
+// Content names a file by what it holds: its size and the SHA-256 hash of its bytes.
+type Content struct {
+	Size int64
+	Sum  [32]byte
 }
 
 // CSP holds the sources the manifest adds to the policy, resolved.

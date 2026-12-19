@@ -3,12 +3,16 @@
 package serve
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
+
+	"github.com/ostendorf-cloud/static-server/internal/settings"
 )
 
 // maxLinks is how many links one path may pass through, and how deep a walk may go through links.
@@ -27,6 +31,9 @@ type view struct {
 	files map[string]string
 	// dirs holds the served names of directories.
 	dirs map[string]bool
+	// targets holds the real files that a served name leads to. A precompressed copy is served
+	// only when it is one of them.
+	targets map[string]bool
 }
 
 // hiddenOK reports whether a path may be served: no segment starts with a dot, except a listed
@@ -92,8 +99,8 @@ func realPath(fsys fs.FS, name string) (string, error) {
 
 // buildView walks the tree and follows every link once. A name or a target that breaks a rule is
 // left out, so it answers 404.
-func buildView(fsys fs.FS, wellKnown map[string]bool) (*view, error) {
-	v := &view{files: map[string]string{}, dirs: map[string]bool{".": true}}
+func buildView(fsys fs.FS, wellKnown map[string]bool, withheld []settings.Content) (*view, error) {
+	v := &view{files: map[string]string{}, dirs: map[string]bool{".": true}, targets: map[string]bool{}}
 	var walk func(alias, dir string, depth int, seen map[string]bool) error
 	walk = func(alias, dir string, depth int, seen map[string]bool) error {
 		if depth > maxLinks {
@@ -160,5 +167,42 @@ func buildView(fsys fs.FS, wellKnown map[string]bool) (*view, error) {
 	if err := walk(".", ".", 0, map[string]bool{}); err != nil {
 		return nil, err
 	}
+	// A file that holds what must stay private is left out under every name that leads to it.
+	held := map[string]bool{}
+	for name, target := range v.files {
+		is, known := held[target]
+		if !known {
+			is = isWithheld(fsys, target, withheld)
+			held[target] = is
+		}
+		if is {
+			delete(v.files, name)
+			continue
+		}
+		v.targets[target] = true
+	}
 	return v, nil
+}
+
+// isWithheld reports whether a file holds exactly the bytes of one of the withheld contents. It
+// reads only a file of the same size. A file that cannot be read is withheld too.
+func isWithheld(fsys fs.FS, name string, withheld []settings.Content) bool {
+	if len(withheld) == 0 {
+		return false
+	}
+	info, err := fs.Stat(fsys, name)
+	if err != nil {
+		return true
+	}
+	if !slices.ContainsFunc(withheld, func(c settings.Content) bool { return c.Size == info.Size() }) {
+		return false
+	}
+	data, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		return true
+	}
+	sum := sha256.Sum256(data)
+	return slices.ContainsFunc(withheld, func(c settings.Content) bool {
+		return c.Size == int64(len(data)) && c.Sum == sum
+	})
 }

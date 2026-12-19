@@ -6,6 +6,7 @@ package cli
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -100,7 +102,61 @@ func load(env map[string]string, opts settings.Options) (settings.Settings, erro
 	if err != nil {
 		return settings.Settings{}, fmt.Errorf("load settings: %w", err)
 	}
+	if err := withholdTLS(&s); err != nil {
+		return settings.Settings{}, err
+	}
 	return s, nil
+}
+
+// inside returns the name of path below dir, with slashes, when the file lies in the directory.
+// Both are resolved first, so a link to the directory or to the file does not hide where it is.
+func inside(dir, path string) (string, bool) {
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", false
+	}
+	realPath, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		// A file that is not there yet lies where its folder is.
+		parent, parentErr := filepath.EvalSymlinks(filepath.Dir(path))
+		if parentErr != nil {
+			return "", false
+		}
+		realPath = filepath.Join(parent, filepath.Base(path))
+	}
+	if realDir, err = filepath.Abs(realDir); err != nil {
+		return "", false
+	}
+	if realPath, err = filepath.Abs(realPath); err != nil {
+		return "", false
+	}
+	rel, err := filepath.Rel(realDir, realPath)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", false
+	}
+	return filepath.ToSlash(rel), true
+}
+
+// withholdTLS keeps the certificate and the key of TLS out of the served files. The server
+// refuses to start when one of them lies inside the site directory. As a second guard it notes
+// what both files hold, so a file of the site with the same content is never served either.
+func withholdTLS(s *settings.Settings) error {
+	for _, file := range []struct{ variable, path string }{
+		{"TLS_CERT_FILE", s.TLSCertFile}, {"TLS_KEY_FILE", s.TLSKeyFile},
+	} {
+		if file.path == "" {
+			continue
+		}
+		if name, ok := inside(s.Dir, file.path); ok {
+			return fmt.Errorf("%s%s: the file lies inside the site directory as %s: keep the certificate and the key outside of the directory that is served",
+				settings.Prefix, file.variable, name)
+		}
+		// A file that cannot be read is reported where TLS is prepared.
+		if data, err := os.ReadFile(file.path); err == nil {
+			s.Withheld = append(s.Withheld, settings.Content{Size: int64(len(data)), Sum: sha256.Sum256(data)})
+		}
+	}
+	return nil
 }
 
 func newApp(s settings.Settings) (*serve.App, func(), error) {

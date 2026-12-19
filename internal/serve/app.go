@@ -96,7 +96,7 @@ type Summary struct {
 // and builds its policy, and generates the runtime configuration file. The
 // root must hold an index.html. It fails when a placeholder is left in a file.
 func NewApp(fsys fs.FS, s settings.Settings) (*App, error) {
-	v, err := buildView(fsys, s.WellKnown)
+	v, err := buildView(fsys, s.WellKnown, s.Withheld)
 	if err != nil {
 		return nil, fmt.Errorf("read the site directory: %w", err)
 	}
@@ -357,6 +357,10 @@ func documentTime(isDocument bool, t time.Time) time.Time {
 // serveEncoded serves a file the build compressed ahead of time. It reports
 // false when no such file exists.
 func (a *App) serveEncoded(w http.ResponseWriter, r *http.Request, name, encodedName, coding string, isDocument bool) (bool, error) {
+	// The copy is a file that the view may serve, so every rule of the view holds for it too.
+	if !a.view.targets[encodedName] {
+		return false, nil
+	}
 	f, err := a.fsys.Open(encodedName)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
