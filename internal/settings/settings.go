@@ -114,6 +114,8 @@ type Settings struct {
 	SocketActivation bool
 	// Watch reads the site again when its files change. It is for local development.
 	Watch bool
+	// MaxSiteBytes bounds the files of the site, which the server holds in memory.
+	MaxSiteBytes int64
 	// LogLevel is the minimum level of the log.
 	LogLevel slog.Level
 	// LogFormat is LogFormatJSON or LogFormatText, or "" when the operator chose none. Then the
@@ -269,6 +271,15 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 	}
 	r.redirect(&s)
 	s.SocketActivation = r.boolean("SOCKET_ACTIVATION", false)
+	// The server holds the site in memory, so its size has a bound that the operator can move.
+	s.MaxSiteBytes = int64(DefaultMaxSiteMiB) << 20
+	if raw := r.value("MAX_SITE_MIB", ""); raw != "" {
+		if n, err := strconv.Atoi(raw); err != nil || n < 1 || n > MaxSiteMiB {
+			r.fail("MAX_SITE_MIB", fmt.Errorf("must be a number from 1 to %d", MaxSiteMiB))
+		} else {
+			s.MaxSiteBytes = int64(n) << 20
+		}
+	}
 	// Watching is for a person who builds a site on this machine. A server that others reach
 	// serves what was checked once at start, so watching needs a loopback address of its own.
 	if s.Watch = r.boolean("WATCH", false); s.Watch {
@@ -293,6 +304,12 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 	}
 	return s, nil
 }
+
+// The bound of the site in memory, in MiB: the default and the largest value that can be set.
+const (
+	DefaultMaxSiteMiB = 1024
+	MaxSiteMiB        = 1 << 20
+)
 
 // loopback reports whether a listen address names a loopback address and nothing else. An address
 // without a host listens on every interface.

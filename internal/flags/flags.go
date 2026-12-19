@@ -50,6 +50,7 @@ var mirrors = []Flag{
 	{Name: "redirect-hosts", Variable: "REDIRECT_HOSTS", Usage: "hosts the redirect listener may send a visitor to, separated by commas"},
 	{Name: "socket-activation", Variable: "SOCKET_ACTIVATION", Boolean: true, Usage: "take the listeners from systemd"},
 	{Name: "watch", Variable: "WATCH", Boolean: true, Usage: "read the site again when its files change, for local development on a loopback address"},
+	{Name: "max-site-mib", Variable: "MAX_SITE_MIB", Usage: "bound of the site in memory in MiB, 1024 by default"},
 	{Name: "log-level", Variable: "LOG_LEVEL", Usage: "debug, info, warn or error"},
 	{Name: "log-format", Variable: "LOG_FORMAT", Usage: "json or text, by default text on a terminal and json anywhere else"},
 }
