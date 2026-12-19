@@ -3,6 +3,8 @@
 package cli_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"io"
 	"net/http"
 	"os"
@@ -10,6 +12,20 @@ import (
 	"strings"
 	"testing"
 )
+
+// gzipped compresses a text the way a build writes a precompressed copy.
+func gzipped(t *testing.T, plain string) string {
+	t.Helper()
+	var out bytes.Buffer
+	w := gzip.NewWriter(&out)
+	if _, err := w.Write([]byte(plain)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
 
 // page requests a path and returns the status, the body and the headers.
 func page(t *testing.T, url string, headers map[string]string) (int, string, http.Header) {
@@ -51,7 +67,7 @@ func TestAFileThatChangesUnderARunningServerIsNotServed(t *testing.T) {
 	write("index.html", home)
 	write("docs/index.html", "<!doctype html><title>docs</title><p>docs</p>")
 	write("assets/app.js", "first()")
-	write("assets/app.js.gz", "GZIP-FIRST")
+	write("assets/app.js.gz", gzipped(t, "first()"))
 	write("gone.txt", "still here")
 	write(".env", "SECRET-DOT")
 	if err := os.WriteFile(filepath.Join(parent, "outside.txt"), []byte("SECRET-OUTSIDE"), 0o600); err != nil {
@@ -108,7 +124,7 @@ func TestAFileThatChangesUnderARunningServerIsNotServed(t *testing.T) {
 			t.Errorf("GET %s after the change:\n got %+v\nwant %+v", path, after, before[path])
 		}
 	}
-	if after := ask("/assets/app.js", map[string]string{"Accept-Encoding": "gzip"}); after != zipped || after.body != "GZIP-FIRST" {
+	if after := ask("/assets/app.js", map[string]string{"Accept-Encoding": "gzip"}); after != zipped || after.body != gzipped(t, "first()") {
 		t.Errorf("the compressed copy after the change = %+v, want %+v", after, zipped)
 	}
 	if after := ask("/assets/app.js", map[string]string{"Accept-Encoding": "br"}); after.body != "first()" {
