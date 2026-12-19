@@ -11,7 +11,7 @@ const links = useSiteLinks()
 const { way, variant } = useChoice()
 const variantLabels = { site: 'use.site.label', spa: 'use.spa.label' } as const
 const variantTexts = { site: 'use.site.text', spa: 'use.spa.text' } as const
-const startTitles = { image: 'use.startImage', folder: 'use.startFolder' } as const
+const startTitles = { image: 'use.startImage', folder: 'use.startFolder', brew: 'use.startBrew' } as const
 const pick = (value: unknown) => (variants as readonly string[]).includes(value as string)
 </script>
 

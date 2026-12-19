@@ -3,10 +3,10 @@
 // The snippets of the page. Every one is a code block of the documentation, and
 // tests/snippets.test.ts fails when the two differ. Each one was also run against a built image.
 
-export type Way = 'image' | 'folder'
+export type Way = 'image' | 'folder' | 'brew'
 export type Variant = 'site' | 'spa'
 
-export const ways: readonly Way[] = ['image', 'folder']
+export const ways: readonly Way[] = ['image', 'folder', 'brew']
 export const variants: readonly Variant[] = ['site', 'spa']
 
 const image = 'ghcr.io/ostendorf-cloud/static-server:0.1.0'
@@ -30,10 +30,16 @@ const siteValues = `  --env STATIC_SERVER_PUBLIC_URL=https://example.com/app \\
   --env STATIC_SERVER_VAR_DOCS_URL=https://example.com/docs`
 const spaValues = `  --env STATIC_SERVER_VAR_API_URL=https://api.example.com`
 
+// The binary without a container, from version 0.2.0 on. The manifest lies next to the folder,
+// as in the other ways.
+const brew = 'brew install ostendorf-cloud/tap/static-server'
+const serve = (flags: string) => `static-server serve --manifest static-server.yaml ${flags} public`
+
 /** The first thing to copy, for each way to use the image. */
 export const setup: Record<Way, string> = {
   image: containerfile,
   folder: runFolder(siteValues),
+  brew,
 }
 
 /** The manifest of each kind of site. */
@@ -67,5 +73,9 @@ ${run(spaValues, 'my-app')}`,
   folder: {
     site: runFolder(siteValues),
     spa: runFolder(spaValues),
+  },
+  brew: {
+    site: serve('--public-url https://example.com/app --var docs_url=https://example.com/docs'),
+    spa: serve('--var api_url=https://api.example.com'),
   },
 }

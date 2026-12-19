@@ -13,6 +13,7 @@ tasks:
   check:
     desc: Every check, in parallel
     deps:
+      - check:binaries
       - check:chart-docs
       - check:chart-install
       - check:chart-kubeconform
@@ -312,8 +313,22 @@ tasks:
     cmds:
       - python scripts/release.py {{if eq .PUBLISH "true"}}--publish {{end}}chart
 
+  release:binaries:
+    desc: Build the binary for Linux, macOS and Windows on amd64 and arm64 and pack the archives and the checksums file into dist/. With PUBLISH=true sign the checksums file and attach every file to the release. Needs RELEASE_TAG
+    vars:
+      PUBLISH: '{{.PUBLISH | default "false"}}'
+    cmds:
+      - python scripts/release_binaries.py {{if eq .PUBLISH "true"}}--publish{{end}}
+
+  check:binaries:
+    desc: The binary builds for every system of a release, and a second build gives the same archives. Writes them into dist/
+    env:
+      RELEASE_TAG: '{{.RELEASE_TAG | default "v0.0.0"}}'
+    cmds:
+      - python scripts/release_binaries.py --twice
+
   release:publish:
-    desc: Make the draft GitHub release public once the images and the chart are in the registry. Runs only in the release workflow
+    desc: Make the draft GitHub release public once the images, the chart and the binaries are there. Runs only in the release workflow
     cmds:
       - python scripts/release.py publish
 

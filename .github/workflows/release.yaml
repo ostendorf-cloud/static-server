@@ -2,7 +2,9 @@
 # release-me opens and updates the release pull request. The merge of that pull request is the
 # approval: this workflow then tags the commit and creates the release as a draft. It builds,
 # signs and publishes the base image, the docs image and the landing image with their SBOM and
-# provenance, and the chart. Only when all of them are there does it make the release public. Nobody runs a release by hand.
+# provenance, and the chart. It builds the binaries for Linux, macOS and Windows and attaches their
+# archives with a signed checksums file. Only when all of them are there does it make the release
+# public. Nobody runs a release by hand.
 #
 # A manual run with a tag repeats the publish for that existing tag, for example after a failure.
 # It works only on the default branch, and the tag must be on the default branch and have a
@@ -267,11 +269,39 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # The release becomes public only when the images and the chart are there.
-  publish:
-    needs: [release, chart]
+  # The binaries for Linux, macOS and Windows: one archive for each system and a checksums file,
+  # signed keyless with cosign, attached to the release of the tag. A repeat attaches only what is
+  # missing, and never replaces a file.
+  binaries:
+    needs: [release, preflight]
     if: >-
-      !cancelled() && github.event_name != 'pull_request' && needs.chart.result == 'success'
+      !cancelled() && github.event_name != 'pull_request' &&
+      needs.preflight.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: python task go cosign gh
+      - run: task release:binaries PUBLISH=true
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # The release becomes public only when the images, the chart and the binaries are there.
+  publish:
+    needs: [release, chart, binaries]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' &&
+      needs.chart.result == 'success' && needs.binaries.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -289,3 +319,57 @@ jobs:
       - run: task release:publish
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # The Homebrew formula in the tap ostendorf-cloud/homebrew-tap, written from the checksums file
+  # of the release, which is public by now. A failure here leaves the release as it is, and the
+  # next release writes the formula again: continue-on-error keeps the run green, and nothing
+  # depends on this job. A pre-release has a "-" in its tag and gets no formula.
+  homebrew:
+    needs: [release, publish]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' && needs.publish.result == 'success' &&
+      !contains(inputs.tag || needs.release.outputs.tag, '-')
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+    steps:
+      - name: Mint a token for the tap
+        id: tap-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GH_APP_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_RELEASE_PRIVATE_KEY }}
+          owner: ostendorf-cloud
+          repositories: homebrew-tap
+          permission-contents: write
+
+      # The script of the tap, at a pinned commit. The tap renders the formula, so this repository
+      # carries no template. Move the pin to the newest commit of the tap that changed
+      # scripts/render_formula.py.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ostendorf-cloud/homebrew-tap
+          ref: 812220b6bea3ac9174261f253b2ff35e6e0b936c
+          path: tap-script
+          persist-credentials: false
+
+      # The script reads the token from GH_TOKEN and writes the formula to the main branch of the
+      # tap through the GitHub Contents API. GitHub signs that commit.
+      - name: Publish the formula
+        env:
+          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          python3 tap-script/scripts/render_formula.py publish \
+            --signoff "release bot <release@ostendorf.cloud>" \
+            --repository "${GITHUB_REPOSITORY}" --tag "${RELEASE_TAG}" --version "${version}" \
+            --checksums-name "static-server_${version}_checksums.txt" \
+            --name static-server --binary static-server --test-command "static-server version" \
+            --description "A small, hardened server for static sites and single page apps" \
+            --homepage "https://github.com/${GITHUB_REPOSITORY}" --license Apache-2.0 \
+            --darwin-arm64 "*_darwin_arm64.tar.gz" --darwin-amd64 "*_darwin_amd64.tar.gz" \
+            --linux-arm64 "*_linux_arm64.tar.gz" --linux-amd64 "*_linux_amd64.tar.gz"
