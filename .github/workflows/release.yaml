@@ -369,7 +369,7 @@ jobs:
             --repository "${GITHUB_REPOSITORY}" --tag "${RELEASE_TAG}" --version "${version}" \
             --checksums-name "static-server_${version}_checksums.txt" \
             --name static-server --binary static-server --test-command "static-server version" \
-            --description "A small, hardened server for static sites and single page apps" \
+            --description "Small, hardened server for static sites and single page apps" \
             --homepage "https://github.com/${GITHUB_REPOSITORY}" --license Apache-2.0 \
             --darwin-arm64 "*_darwin_arm64.tar.gz" --darwin-amd64 "*_darwin_amd64.tar.gz" \
             --linux-arm64 "*_linux_arm64.tar.gz" --linux-amd64 "*_linux_amd64.tar.gz"
