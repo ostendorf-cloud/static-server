@@ -2,11 +2,11 @@
 # release-me opens and updates the release pull request. The merge of that pull request is the
 # approval: this workflow then tags the commit and creates the release as a draft. It builds,
 # signs and publishes the base image, the docs image and the landing image with their SBOM and
-# provenance, and the chart. Each image is built once per platform, at the same time, on a runner of
-# that platform, and pushed by digest. One merge job for each image then joins the platforms into
-# one index, tags it with the version and signs it. It builds the binaries for Linux, macOS and Windows and attaches their
-# archives with a signed checksums file. Only when all of them are there does it make the release
-# public. Nobody runs a release by hand.
+# provenance, and the chart. Each image is built once per platform, at the same time, on a runner
+# of that platform, and pushed by digest. One merge job for each image then joins the platforms
+# into one index, tags it with the version and signs it. It builds the binaries for Linux, macOS
+# and Windows and attaches their archives with a signed checksums file. Only when all of them are
+# there does it make the release public. Nobody runs a release by hand.
 #
 # A manual run with a tag repeats the publish for that existing tag, for example after a failure.
 # It works only on the default branch, and the tag must be on the default branch and have a
