@@ -74,7 +74,23 @@ func watchSite(ctx context.Context, in input, dir string, l *live, logger *slog.
 		l.current.Store(&handler)
 		return nil
 	}
+	// The server read the site before the watch looked at it. A file that changed in between
+	// would be part of the first look and not of what the server serves, and no later look would
+	// ever differ from it. So the watch looks first and then reads the site once more: a change
+	// after this read differs from the look and is picked up on the next ticks.
+	first, firstErr := snapshot()
+	if err := reload(); err != nil {
+		logger.ErrorContext(ctx, "the site is not read again at the start of the watch: the server keeps what it serves", "error", err)
+	}
+	started := false
+	look := func() (watch.State, error) {
+		if !started {
+			started = true
+			return first, firstErr
+		}
+		return snapshot()
+	}
 	ticker := time.NewTicker(watch.Interval)
 	defer ticker.Stop()
-	watch.Run(ctx, ticker.C, snapshot, reload, logger)
+	watch.Run(ctx, ticker.C, look, reload, logger)
 }
