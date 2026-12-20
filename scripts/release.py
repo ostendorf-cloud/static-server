@@ -13,7 +13,8 @@ hash of the checkout. The image gets one tag: the version. No tag moves.
 The base image is built first. The docs and the landing image start from it, by its digest.
 
 A step completes what is missing and never overwrites: an image or a chart that is already
-in the registry is only signed if it has no signature.
+in the registry is only signed if it has no signature. The first push of the chart, which
+creates its package, is tried three times.
 
 Usage:
     python scripts/release.py verify
@@ -31,6 +32,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -62,6 +64,10 @@ NOT_FOUND = re.compile(r"not found|manifest unknown|name unknown|no such manifes
 # ghcr answers like this for a package that does not exist yet, and for one it refuses.
 DENIED = re.compile(r"\bdenied\b|\bunauthorized\b|\b40[13]\b", re.I)
 NO_SIGNATURE = re.compile(r"no signatures found|no matching signatures", re.I)
+
+# The registry creates the package on the first push. That push sometimes fails for a short time.
+PUSH_ATTEMPTS = 3
+PUSH_PAUSE = 5.0  # seconds
 
 Runner = Callable[[Sequence[str], Mapping[str, str] | None, str | None], str]
 
@@ -272,6 +278,28 @@ def check_chart_versions(text: str, version: str) -> None:
         )
 
 
+def push_chart(
+    run: Runner,
+    command: Sequence[str],
+    env: Mapping[str, str] | None,
+    sleep: Callable[[float], None],
+) -> str:
+    """Runs the push up to PUSH_ATTEMPTS times and returns the output of the one that works.
+
+    The push runs only after the lookup confirmed that the version is absent, and every attempt
+    pushes the same package bytes. So a repeat after a push that half succeeded gives the same
+    digest and replaces nothing published.
+    """
+    for attempt in range(1, PUSH_ATTEMPTS + 1):
+        try:
+            return run(command, env, None)
+        except subprocess.CalledProcessError:
+            if attempt == PUSH_ATTEMPTS:
+                raise
+            sleep(PUSH_PAUSE)
+    raise AssertionError("unreachable")
+
+
 def release_chart(
     run: Runner,
     tag: str,
@@ -280,6 +308,7 @@ def release_chart(
     publish: bool,
     dist: Path | None = None,
     chart_file: Path = CHART_FILE,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> None:
     """Packages the chart and with publish pushes it as OCI and signs its digest."""
     version = version_from_tag(tag)
@@ -299,8 +328,11 @@ def release_chart(
             )
         except Missing:
             package = str(dist / f"static-server-{version}.tgz")
-            output = run(
-                ["helm", "push", package, f"oci://{registry_path(owner, 'charts')}"], env, None
+            output = push_chart(
+                run,
+                ["helm", "push", package, f"oci://{registry_path(owner, 'charts')}"],
+                env,
+                sleep,
             )
     found = DIGEST_PATTERN.findall(output)
     if not found:
