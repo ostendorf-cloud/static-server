@@ -2,7 +2,9 @@
 # release-me opens and updates the release pull request. The merge of that pull request is the
 # approval: this workflow then tags the commit and creates the release as a draft. It builds,
 # signs and publishes the base image, the docs image and the landing image with their SBOM and
-# provenance, and the chart. It builds the binaries for Linux, macOS and Windows and attaches their
+# provenance, and the chart. Each image is built once per platform, at the same time, on a runner of
+# that platform, and pushed by digest. One merge job for each image then joins the platforms into
+# one index, tags it with the version and signs it. It builds the binaries for Linux, macOS and Windows and attaches their
 # archives with a signed checksums file. Only when all of them are there does it make the release
 # public. Nobody runs a release by hand.
 #
@@ -119,18 +121,30 @@ jobs:
           install_args: python task
       - run: task release:verify
 
-  # The base image comes first: the docs and the landing image start from it, by its digest.
-  base:
+  # The base image comes first: the docs and the landing image start from it. They wait for its
+  # merge job and take the base by the digest of its index, so both platforms stay.
+  base-platform:
+    name: base (${{ matrix.arch }})
     needs: [release, preflight]
     if: >-
       !cancelled() && github.event_name != 'pull_request' &&
       needs.preflight.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
     permissions:
       contents: read
       packages: write
-      id-token: write
     env:
       RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
       REPO_OWNER: ${{ github.repository_owner }}
@@ -141,8 +155,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          install_args: python task cosign gh
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+          install_args: python task gh
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -150,16 +163,24 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # The token asks the GitHub API whether the package exists, for a registry answer of denied.
-      - run: task release:image NAME=static-server PUBLISH=true
+      - run: task release:image-platform NAME=static-server PLATFORM=${{ matrix.platform }}
         env:
           GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-static-server-${{ matrix.arch }}
+          path: dist/digests/static-server-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 1
 
-  site-landing:
-    needs: [release, base]
+  base-manifest:
+    name: base
+    needs: [release, base-platform]
     if: >-
-      !cancelled() && github.event_name != 'pull_request' && needs.base.result == 'success'
+      !cancelled() && github.event_name != 'pull_request' &&
+      needs.base-platform.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
@@ -175,7 +196,55 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install_args: python task cosign gh
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-static-server-*
+          merge-multiple: true
+          path: dist/digests
+      - run: task release:image-manifest NAME=static-server
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  site-platform:
+    name: ${{ matrix.name }} (${{ matrix.arch }})
+    needs: [release, base-manifest]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' &&
+      needs.base-manifest.result == 'success'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [docs, landing]
+        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+      REPO_OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: python task gh
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -191,16 +260,28 @@ jobs:
         run: |
           git fetch --depth=1 origin "$GITHUB_SHA"
           git checkout "$GITHUB_SHA" -- build/docs/Containerfile build/landing/Containerfile
-      - run: task release:image NAME=landing PUBLISH=true
+      - run: task release:image-platform NAME=${{ matrix.name }} PLATFORM=${{ matrix.platform }}
         env:
           GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.name }}-${{ matrix.arch }}
+          path: dist/digests/${{ matrix.name }}-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 1
 
-  site-docs:
-    needs: [release, base]
+  site-manifest:
+    name: ${{ matrix.name }}
+    needs: [release, site-platform]
     if: >-
-      !cancelled() && github.event_name != 'pull_request' && needs.base.result == 'success'
+      !cancelled() && github.event_name != 'pull_request' &&
+      needs.site-platform.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [docs, landing]
     permissions:
       contents: read
       packages: write
@@ -216,32 +297,27 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install_args: python task cosign gh
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # A run can finish an earlier release that failed, and the repair can be in the build
-      # recipe. So every run takes the two Containerfiles from the commit of the workflow. The
-      # content of the site stays that of the tag, and HEAD stays on the tag, so the revision label
-      # is unchanged. When the tag is the commit of the workflow, the step changes nothing.
-      # The repository is public, so the fetch needs no credential.
-      - name: Take the build recipe from the commit of the workflow
-        run: |
-          git fetch --depth=1 origin "$GITHUB_SHA"
-          git checkout "$GITHUB_SHA" -- build/docs/Containerfile build/landing/Containerfile
-      - run: task release:image NAME=docs PUBLISH=true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-${{ matrix.name }}-*
+          merge-multiple: true
+          path: dist/digests
+      - run: task release:image-manifest NAME=${{ matrix.name }}
         env:
           GH_TOKEN: ${{ github.token }}
 
   # The chart comes after the images it points at.
   chart:
-    needs: [release, site-landing, site-docs]
+    needs: [release, site-manifest]
     if: >-
       !cancelled() && github.event_name != 'pull_request' &&
-      needs.site-landing.result == 'success' && needs.site-docs.result == 'success'
+      needs.site-manifest.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
