@@ -8,7 +8,8 @@ of GitHub Actions. Then it signs the checksums file keyless with cosign and atta
 to the release of the tag.
 
 The archives are `static-server_<os>_<arch>.tar.gz`, and `.zip` for Windows. Each holds the
-binary, the license and the README. The checksums file is
+binary, the license and the README. The archives for Linux and macOS also hold the man page
+in `man/` and the completions in `completions/`. The checksums file is
 `static-server_<version>_checksums.txt` in the format of `sha256sum`. Its signature is the
 bundle `static-server_<version>_checksums.txt.sigstore.json`. The archives are in the
 checksums file, so one signature covers them all.
