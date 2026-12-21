@@ -257,3 +257,14 @@ func TestConnectionLimitsHaveSafeDefaults(t *testing.T) {
 		t.Errorf("manifest values: %+v", s)
 	}
 }
+
+func TestNoStorePrefixesAreCarriedOver(t *testing.T) {
+	t.Parallel()
+	s, err := load(t, "cache:\n  immutable: [assets/]\n  no_store: [vault/, assets/secret/]\n", nil, settings.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]string{"vault/", "assets/secret/"}, s.NoStore); diff != "" {
+		t.Errorf("NoStore (-want +got):\n%s", diff)
+	}
+}

@@ -104,15 +104,20 @@ func TestContentTypes(t *testing.T) {
 	files := fstest.MapFS{
 		"index.html": {Data: []byte("<p>x</p>")}, "a.js": {Data: []byte("1")}, "a.wasm": {Data: []byte("\x00asm")},
 		"a.woff2": {Data: []byte("x")}, "a.bin": {Data: []byte("x")}, "a.md": {Data: []byte("# x")},
+		"a.vcf": {Data: []byte("BEGIN:VCARD\nEND:VCARD\n")},
 	}
 	h := build(t, files, "", nil)
 	for target, want := range map[string]string{
 		"/": "text/html; charset=utf-8", "/a.js": "text/javascript; charset=utf-8", "/a.wasm": "application/wasm",
 		"/a.woff2": "font/woff2", "/a.bin": "application/octet-stream", "/a.md": "text/markdown; charset=utf-8",
+		"/a.vcf": "text/vcard; charset=utf-8",
 	} {
 		if got := get(t, h, target).Header().Get("Content-Type"); got != want {
 			t.Errorf("GET %s: Content-Type = %q, want %q", target, got, want)
 		}
+	}
+	if got := do(t, h, http.MethodHead, "/a.vcf", nil).Header().Get("Content-Type"); got != "text/vcard; charset=utf-8" {
+		t.Errorf("HEAD /a.vcf: Content-Type = %q", got)
 	}
 }
 

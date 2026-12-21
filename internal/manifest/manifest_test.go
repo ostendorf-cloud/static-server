@@ -37,6 +37,7 @@ well_known: [security.txt]
 cache:
   immutable: [assets/, _nuxt/]
   revalidate: [assets/builds/]
+  no_store: [vault/]
 `
 
 func TestParseFull(t *testing.T) {
@@ -89,6 +90,8 @@ func TestParseRefuses(t *testing.T) {
 		{"header with newline", "headers:\n  X-A: \"a\\nb\"\n", "printable ASCII"},
 		{"well known path", "well_known: [../x]\n", "plain lower case name"},
 		{"cache prefix", "cache:\n  immutable: ['/a']\n", "path prefix"},
+		{"no_store bad prefix", "cache:\n  no_store: [/a]\n", "must be a path prefix"},
+		{"no_store without a slash", "cache:\n  no_store: [a]\n", "must be a path prefix"},
 		{"revalidate outside", "cache:\n  revalidate: [a/]\n", "not inside"},
 		{"origin with base path", "origin_with_base: [a/b.txt]\n", "root of the site"},
 		{"scheme-wide wildcard", "csp:\n  connect: ['https://*']\n", "never allowed"},
@@ -160,5 +163,16 @@ func TestTrustedProxiesTakeAddressesAndNetworks(t *testing.T) {
 	in := "limits:\n  trusted_proxies: ['10.0.0.0/8', '192.0.2.7', '2001:db8::/32']\n"
 	if _, err := manifest.Parse(strings.NewReader(in)); err != nil {
 		t.Errorf("Parse: %v", err)
+	}
+}
+
+func TestNoStoreMayOverlapImmutable(t *testing.T) {
+	t.Parallel()
+	m, err := manifest.Parse(strings.NewReader("cache:\n  immutable: [assets/]\n  no_store: [assets/]\n"))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if len(m.Cache.NoStore) != 1 || m.Cache.NoStore[0] != "assets/" {
+		t.Errorf("NoStore = %v", m.Cache.NoStore)
 	}
 }

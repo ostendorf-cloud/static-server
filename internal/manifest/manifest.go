@@ -73,7 +73,7 @@ type Manifest struct {
 	Headers map[string]string `yaml:"headers"`
 	// WellKnown lists the names below /.well-known/ that the server may serve.
 	WellKnown []string `yaml:"well_known"`
-	// Cache sets which files are immutable.
+	// Cache sets the cache rules of paths.
 	Cache Cache `yaml:"cache"`
 	// HSTS sets Strict-Transport-Security.
 	HSTS HSTS `yaml:"hsts"`
@@ -176,6 +176,8 @@ type Cache struct {
 	Immutable []string `yaml:"immutable"`
 	// Revalidate lists prefixes inside an immutable one that are revalidated.
 	Revalidate []string `yaml:"revalidate"`
+	// NoStore lists prefixes of files that a cache never stores.
+	NoStore []string `yaml:"no_store"`
 }
 
 var (
@@ -318,7 +320,7 @@ func (m Manifest) Validate() error {
 	for _, list := range []struct {
 		key     string
 		entries []string
-	}{{"cache.immutable", m.Cache.Immutable}, {"cache.revalidate", m.Cache.Revalidate}} {
+	}{{"cache.immutable", m.Cache.Immutable}, {"cache.revalidate", m.Cache.Revalidate}, {"cache.no_store", m.Cache.NoStore}} {
 		for _, p := range list.entries {
 			if !prefixPattern.MatchString(p) {
 				fail("%s: %q must be a path prefix like assets/ with plain segments and a trailing slash", list.key, p)
