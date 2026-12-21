@@ -29,6 +29,7 @@ import (
 const (
 	cacheImmutable  = "public, max-age=31536000, immutable"
 	cacheRevalidate = "no-cache"
+	cacheNoStore    = "no-store"
 
 	indexName      = "index.html"
 	notFoundName   = "404.html"
@@ -47,6 +48,7 @@ var contentTypes = map[string]string{
 	".map":         "application/json",
 	".webmanifest": "application/manifest+json",
 	".svg":         "image/svg+xml",
+	".vcf":         "text/vcard; charset=utf-8",
 	".txt":         "text/plain; charset=utf-8",
 	".xml":         "application/xml",
 	".png":         "image/png",
@@ -80,6 +82,7 @@ type App struct {
 	wellKnown  map[string]bool
 	immutable  []string
 	revalidate []string
+	noStore    []string
 	configPath string
 	configBody []byte
 	configETag string
@@ -127,6 +130,7 @@ func NewApp(fsys fs.FS, s settings.Settings) (*App, error) {
 		wellKnown:  s.WellKnown,
 		immutable:  s.Immutable,
 		revalidate: s.Revalidate,
+		noStore:    s.NoStore,
 		baseCSP:    csp.Policy(options, csp.Hashes{}),
 		documents:  docs,
 	}
@@ -180,7 +184,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, key := range []string{"ETag", headerEncoding, "Vary"} {
 			h.Del(key)
 		}
-		h.Set("Cache-Control", "no-store")
+		h.Set("Cache-Control", cacheNoStore)
 		h.Set("Content-Security-Policy", a.baseCSP)
 		if errors.Is(err, fs.ErrNotExist) {
 			http.Error(w, "not found", http.StatusNotFound)
@@ -252,7 +256,7 @@ func (a *App) isStaleCompanion(name string) bool {
 // notFound answers 404. The mode site sends its own 404.html as the body.
 func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
-	h.Set("Cache-Control", "no-store")
+	h.Set("Cache-Control", cacheNoStore)
 	page := a.view.files[notFoundName]
 	if doc, found := a.documents[page]; !a.spa && found {
 		if body, err := fs.ReadFile(a.fsys, page); err == nil {
@@ -272,7 +276,11 @@ func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 func (a *App) serveConfig(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "application/json")
-	h.Set("Cache-Control", cacheRevalidate)
+	if a.underNoStore(strings.TrimPrefix(a.configPath, "/")) {
+		h.Set("Cache-Control", cacheNoStore)
+	} else {
+		h.Set("Cache-Control", cacheRevalidate)
+	}
 	h.Set("ETag", a.configETag)
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(a.configBody))
 }
@@ -326,6 +334,18 @@ func (a *App) underImmutable(name string) bool {
 	return false
 }
 
+// underNoStore reports whether any of the names lies below a no_store prefix.
+func (a *App) underNoStore(names ...string) bool {
+	for _, name := range names {
+		for _, prefix := range a.noStore {
+			if strings.HasPrefix(name+"/", prefix) || strings.HasPrefix(name, prefix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // cacheControl is long for files below an immutable prefix and revalidates
 // everything else.
 func (a *App) cacheControl(name string) string {
@@ -359,6 +379,11 @@ func (a *App) serveFile(w http.ResponseWriter, r *http.Request, name string) err
 		h.Set("Cache-Control", cacheRevalidate)
 	} else {
 		h.Set("Cache-Control", a.cacheControl(name))
+	}
+	// A no_store prefix wins over every other rule. The requested path counts too: in the mode spa
+	// a route answers the index.
+	if a.underNoStore(strings.TrimPrefix(cleanPath(r.URL.Path), "/"), name) {
+		h.Set("Cache-Control", cacheNoStore)
 	}
 	doc, isDocument := a.documents[name]
 	if isDocument {

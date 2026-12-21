@@ -81,6 +81,8 @@ type Settings struct {
 	// Immutable and Revalidate are the cache prefixes.
 	Immutable  []string
 	Revalidate []string
+	// NoStore holds the prefixes whose answers get no-store.
+	NoStore []string
 	// BehindTLSProxy tells the server that a proxy ends TLS in front of it.
 	BehindTLSProxy bool
 	// HSTSIncludeSubdomains adds includeSubDomains to Strict-Transport-Security.
@@ -192,6 +194,7 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 		WellKnown:      map[string]bool{},
 		Immutable:      m.Cache.Immutable,
 		Revalidate:     m.Cache.Revalidate,
+		NoStore:        m.Cache.NoStore,
 	}
 	r.checkAddr("LISTEN_ADDR", s.ListenAddr)
 	if s.MetricsAddr != "" {
