@@ -1,0 +1,10 @@
+{
+  "name": "static-server",
+  "version": "0.2.0",
+  "description": "Skill for serving a static site or a single page app with static-server",
+  "author": {
+    "name": "ostendorf-cloud"
+  },
+  "repository": "https://github.com/ostendorf-cloud/static-server",
+  "license": "Apache-2.0"
+}

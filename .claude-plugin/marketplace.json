@@ -1,0 +1,15 @@
+{
+  "name": "static-server",
+  "owner": {
+    "name": "ostendorf-cloud"
+  },
+  "metadata": {
+    "description": "Skill for using static-server"
+  },
+  "plugins": [
+    {
+      "name": "static-server",
+      "source": "./"
+    }
+  ]
+}
