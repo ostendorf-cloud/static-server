@@ -7,11 +7,14 @@ changelog-source: squash
 signoff: Simon Ostendorf <github@simon-ostendorf.de>
 # A release stays a draft until the workflow has pushed and signed the images and the chart.
 github-release-draft-until-assets-attach: true
-# The only file that holds the version. The images take it from the tag, so the chart is the one
-# place that a release rewrites.
+# The files that hold the version and that a release rewrites: the chart and the manifest of the
+# Claude Code plugin. The images take the version from the tag.
 files:
   - path: charts/static-server/Chart.yaml
     updater: helm
   - path: charts/static-server/Chart.yaml
     updater: yaml
     key: appVersion
+  - path: .claude-plugin/plugin.json
+    updater: json
+    key: version

@@ -12,7 +12,7 @@ task install:web
 
 The commit hook needs `python3` on the path. You need a container engine for `check:image` and `check:chart-install`. The default is Podman. Set `ENGINE=docker` to use Docker for the chart install.
 
-The repository holds the server (`cmd`, `internal`), the landing page (`apps/landing`), the documentation app (`apps/docs`) with its pages in `docs/` and `docs/de/`, the images (`build/`) and the Helm chart (`charts/static-server`). `task dev:docs` serves the documentation on port 3100 and `task dev:landing` the landing page on port 3200.
+The repository holds the server (`cmd`, `internal`), the landing page (`apps/landing`), the documentation app (`apps/docs`) with its pages in `docs/` and `docs/de/`, the images (`build/`), the Helm chart (`charts/static-server`), the agent skill (`skills/static-server`) and the manifests of the Claude Code plugin (`.claude-plugin/`). `task dev:docs` serves the documentation on port 3100 and `task dev:landing` the landing page on port 3200.
 
 ## Checks
 
@@ -41,11 +41,12 @@ Each check is its own task named `check:<name>`. CI runs one job per check, name
 - Conventional Commit: `type(scope): subject`, at most 72 characters.
 - Every commit is signed and has a `Signed-off-by` line: `git commit -s`.
 - One feature per pull request, with its tests and its documentation in `docs/`.
+- A change of a manifest key, a serving rule or `check` that the skill `skills/static-server` names also changes the skill.
 - Pull requests are squash merged.
 
 ## Releases
 
-Releases are cut with `release-me`. It keeps one release pull request open with the next version and the changelog. Merging that pull request tags the commit and creates the release as a draft. The workflow `release` then builds the images `ghcr.io/<owner>/static-server`, `static-server-docs` and `static-server-landing` for `linux/amd64` and `linux/arm64`, pushes each with an SBOM and a provenance attestation, and signs it with keyless `cosign`. The docs and the landing image start from the base image by its digest. After the images it pushes the chart as `oci://ghcr.io/<owner>/charts/static-server` and signs it. The version of the chart and its `appVersion` is the release version, and the release pull request sets both. When everything is there, the workflow makes the release public.
+Releases are cut with `release-me`. It keeps one release pull request open with the next version and the changelog. Merging that pull request tags the commit and creates the release as a draft. The workflow `release` then builds the images `ghcr.io/<owner>/static-server`, `static-server-docs` and `static-server-landing` for `linux/amd64` and `linux/arm64`, pushes each with an SBOM and a provenance attestation, and signs it with keyless `cosign`. The docs and the landing image start from the base image by its digest. After the images it pushes the chart as `oci://ghcr.io/<owner>/charts/static-server` and signs it. The version of the chart and its `appVersion` is the release version, and the release pull request sets both. It also sets the version of the Claude Code plugin in `.claude-plugin/plugin.json`. When everything is there, the workflow makes the release public.
 
 Every image has one tag, its full version. No tag moves, and a published version is never overwritten. To repeat a failed publish for an existing tag, run the workflow by hand on `main` with the tag. The tag must be on `main` and have a release. The repeat completes what is missing.
 
