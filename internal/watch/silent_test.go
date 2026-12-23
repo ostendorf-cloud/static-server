@@ -55,17 +55,27 @@ func TestSnapshotSeesAChangeThatKeepsSizeAndTime(t *testing.T) {
 		if again, _ := watch.Snapshot(root.FS()); again != before {
 			t.Fatalf("%s: two looks at the same files differ", name)
 		}
-		write('b')
-		after, err := watch.Snapshot(root.FS())
-		if err != nil {
-			t.Fatal(err)
-		}
 		// A large file is seen through the time of its last change, which Linux and macOS have.
 		if name == "large.bin" && runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 			continue
 		}
-		if after == before {
-			t.Errorf("%s: a write that keeps size and time is not seen", name)
+		// The clock of that time can stand still for some milliseconds, so two writes in quick
+		// succession can carry the same time. The write is repeated until the clock has moved.
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			write('b')
+			after, err := watch.Snapshot(root.FS())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if after != before {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Errorf("%s: a write that keeps size and time is not seen", name)
+				break
+			}
+			time.Sleep(time.Millisecond)
 		}
 	}
 }
