@@ -31,6 +31,12 @@ class Skill(unittest.TestCase):
         self.assertLessEqual(len(front["description"]), 240)
         self.assertLessEqual(len(body.split()), 300)
 
+    def test_the_body_and_the_references_name_each_other(self) -> None:
+        _, body = skill_parts()
+        linked = set(re.findall(r"\]\((references/[^)#]+)\)", body))
+        files = {f"references/{path.name}" for path in (SKILL.parent / "references").iterdir()}
+        self.assertEqual(linked, files)
+
 
 class Plugin(unittest.TestCase):
     def test_the_plugin_and_the_marketplace_are_named_alike(self) -> None:

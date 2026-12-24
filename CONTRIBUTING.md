@@ -41,7 +41,7 @@ Each check is its own task named `check:<name>`. CI runs one job per check, name
 - Conventional Commit: `type(scope): subject`, at most 72 characters.
 - Every commit is signed and has a `Signed-off-by` line: `git commit -s`.
 - One feature per pull request, with its tests and its documentation in `docs/`.
-- A change of a manifest key, a serving rule or `check` that the skill `skills/static-server` names also changes the skill.
+- A change of a manifest key, a setting, a placeholder rule, a serving rule or `check` that the skill `skills/static-server` names also changes the skill.
 - Pull requests are squash merged.
 
 ## Releases
