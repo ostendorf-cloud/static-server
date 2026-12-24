@@ -1,0 +1,26 @@
+{
+  "always": [
+    "Taskfile.yaml",
+    "mise.toml",
+    ".gitattributes",
+    ".github/workflows/check.yaml",
+    ".github/affected-checks*.json",
+    "scripts/affected_checks.py"
+  ],
+  "go-test-macos": [
+    "**/*.go",
+    "go.mod",
+    "go.sum",
+    "cmd/**",
+    "internal/**",
+    "docs/**",
+    "build/examples/**",
+    "build/systemd/**"
+  ],
+  "smoke-macos": [
+    "go.mod",
+    "go.sum",
+    "cmd/**",
+    "internal/**"
+  ]
+}
