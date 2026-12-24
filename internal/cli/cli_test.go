@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -124,6 +125,8 @@ func TestAManifestThatIsNamedMustExist(t *testing.T) {
 	}
 }
 
+// freeAddr returns an address whose port was free a moment ago. A test that serves gets its
+// address from serveOnFree, because another process can take the port before the server binds it.
 func freeAddr(t *testing.T) string {
 	t.Helper()
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -157,15 +160,13 @@ func waitFor(t *testing.T, url string) *http.Response {
 // metrics port, stops it the way SIGTERM does and expects exit code 0.
 func TestServeAndStop(t *testing.T) {
 	t.Parallel()
-	addr, metricsAddr := freeAddr(t), freeAddr(t)
-	environ := site(t, "robots: {noindex: true}\n", map[string]string{"index.html": "<p>hello</p>"},
-		"STATIC_SERVER_LISTEN_ADDR="+addr, "STATIC_SERVER_METRICS_LISTEN_ADDR="+metricsAddr)
-	ctx, stop := context.WithCancel(t.Context())
-	done := make(chan int, 1)
-	var out, errOut bytes.Buffer
-	go func() {
-		done <- cli.Run(ctx, []string{"serve"}, cli.Process{Environ: environ, Stdout: &out, Stderr: &errOut, Version: "1", Revision: "r"})
-	}()
+	base := site(t, "robots: {noindex: true}\n", map[string]string{"index.html": "<p>hello</p>"})
+	var environ []string
+	r, addrs := serveOnFree(t, 2, func(addrs []string) *running {
+		environ = append(slices.Clone(base), "STATIC_SERVER_LISTEN_ADDR="+addrs[0], "STATIC_SERVER_METRICS_LISTEN_ADDR="+addrs[1])
+		return start(t, environ, "serve")
+	})
+	addr, metricsAddr := addrs[0], addrs[1]
 
 	resp := waitFor(t, "http://"+addr+"/")
 	body, _ := io.ReadAll(resp.Body)
@@ -173,7 +174,7 @@ func TestServeAndStop(t *testing.T) {
 	if resp.StatusCode != 200 || string(body) != "<p>hello</p>" || resp.Header.Get("X-Robots-Tag") == "" {
 		t.Errorf("GET / = %d %q %v", resp.StatusCode, body, resp.Header)
 	}
-	if code, _, errOut := run(t.Context(), t, append(environ, "STATIC_SERVER_LISTEN_ADDR="+addr), "healthcheck"); code != 0 {
+	if code, _, errOut := run(t.Context(), t, environ, "healthcheck"); code != 0 {
 		t.Errorf("healthcheck = %d %q", code, errOut)
 	}
 	metrics := waitFor(t, "http://"+metricsAddr+"/metrics")
@@ -183,29 +184,27 @@ func TestServeAndStop(t *testing.T) {
 		t.Errorf("the metrics port has no request counter")
 	}
 
-	stop()
+	r.stop()
 	select {
-	case code := <-done:
-		if code != 0 {
-			t.Errorf("exit code = %d, stderr %q", code, errOut.String())
+	case <-r.done:
+		if r.code != 0 {
+			t.Errorf("exit code = %d, stderr %q", r.code, r.stderr.String())
 		}
 	case <-time.After(15 * time.Second):
 		t.Fatal("the server did not stop")
 	}
-	if !strings.Contains(out.String(), `"msg":"shutting down"`) {
-		t.Errorf("the log has no shutdown line: %s", out.String())
+	if !strings.Contains(r.stdout.String(), `"msg":"shutting down"`) {
+		t.Errorf("the log has no shutdown line: %s", r.stdout.String())
 	}
 }
 
 func TestMetricsAreOffByDefault(t *testing.T) {
 	t.Parallel()
-	addr := freeAddr(t)
-	environ := site(t, "", map[string]string{"index.html": "x"}, "STATIC_SERVER_LISTEN_ADDR="+addr)
-	ctx, stop := context.WithCancel(t.Context())
-	done := make(chan int, 1)
-	go func() {
-		done <- cli.Run(ctx, []string{"serve"}, cli.Process{Environ: environ, Stdout: io.Discard, Stderr: io.Discard})
-	}()
+	base := site(t, "", map[string]string{"index.html": "x"})
+	_, addrs := serveOnFree(t, 1, func(addrs []string) *running {
+		return start(t, append(slices.Clone(base), "STATIC_SERVER_LISTEN_ADDR="+addrs[0]), "serve")
+	})
+	addr := addrs[0]
 	first := waitFor(t, "http://"+addr+"/")
 	_ = first.Body.Close()
 	resp := waitFor(t, "http://"+addr+"/metrics")
@@ -213,8 +212,6 @@ func TestMetricsAreOffByDefault(t *testing.T) {
 	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("/metrics on the site port = %d, want 404", resp.StatusCode)
 	}
-	stop()
-	<-done
 }
 
 func TestServeFailsOnBadSettings(t *testing.T) {

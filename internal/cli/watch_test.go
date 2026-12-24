@@ -37,8 +37,10 @@ func TestWatchReadsTheSiteAgainAndKeepsTheLastGoodState(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	addr := freeAddr(t)
-	r := start(t, nil, "serve", "--watch", "--listen", addr, dir)
+	r, addrs := serveOnFree(t, 1, func(addrs []string) *running {
+		return start(t, nil, "serve", "--watch", "--listen", addrs[0], dir)
+	})
+	addr := addrs[0]
 	base := "http://" + addr
 	eventually(t, base+"/", "<p>one</p>")
 

@@ -73,8 +73,10 @@ func TestAFileThatChangesUnderARunningServerIsNotServed(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(parent, "outside.txt"), []byte("SECRET-OUTSIDE"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	addr := freeAddr(t)
-	start(t, nil, "serve", "--listen", addr, dir)
+	_, addrs := serveOnFree(t, 1, func(addrs []string) *running {
+		return start(t, nil, "serve", "--listen", addrs[0], dir)
+	})
+	addr := addrs[0]
 	base := "http://" + addr
 	first := waitFor(t, base+"/")
 	_ = first.Body.Close()

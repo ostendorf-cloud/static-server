@@ -6,9 +6,11 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -54,6 +56,8 @@ func (o *output) String() string {
 // running is a command that runs until its test ends.
 type running struct {
 	stdout, stderr output
+	// stop ends the command the way SIGTERM does.
+	stop context.CancelFunc
 	// done is closed when the command returned. Then code holds its exit code.
 	done chan struct{}
 	code int
@@ -62,11 +66,19 @@ type running struct {
 // start runs the command until the test ends.
 func start(t *testing.T, environ []string, args ...string) *running {
 	t.Helper()
+	return startOn(t, false, environ, args...)
+}
+
+// startOn runs the command until the test ends, with or without a terminal.
+func startOn(t *testing.T, terminal bool, environ []string, args ...string) *running {
+	t.Helper()
 	ctx, stop := context.WithCancel(t.Context())
-	r := &running{done: make(chan struct{})}
+	r := &running{stop: stop, done: make(chan struct{})}
 	go func() {
 		defer close(r.done)
-		r.code = cli.Run(ctx, args, cli.Process{Environ: environ, Stdout: &r.stdout, Stderr: &r.stderr, Version: "1", Revision: "r"})
+		r.code = cli.Run(ctx, args, cli.Process{
+			Environ: environ, Stdout: &r.stdout, Stderr: &r.stderr, Version: "1", Revision: "r", Terminal: terminal,
+		})
 	}()
 	t.Cleanup(func() {
 		stop()
@@ -77,6 +89,80 @@ func start(t *testing.T, environ []string, args ...string) *running {
 		}
 	})
 	return r
+}
+
+// listenAttempts is how often serveOnFree starts the server before it gives up.
+const listenAttempts = 5
+
+// serveOnFree starts the server with launch on n free addresses and returns when it listens on
+// all of them. Another process can take a free port before the server binds it. Then launch runs
+// again with new addresses. Any other exit fails the test.
+func serveOnFree(t *testing.T, n int, launch func(addrs []string) *running) (*running, []string) {
+	t.Helper()
+	for range listenAttempts {
+		addrs := make([]string, n)
+		for i := range addrs {
+			addrs[i] = freeAddr(t)
+		}
+		r := launch(addrs)
+		if r.listens(t, addrs) {
+			return r, addrs
+		}
+		r.stop()
+		t.Logf("a port of %v was taken before the server listened, trying again", addrs)
+	}
+	t.Fatalf("the server found no free port in %d attempts", listenAttempts)
+	return nil, nil
+}
+
+// listens waits until the server logs that it listens on every address. It returns false when
+// the server exited because it could not bind one of them.
+func (r *running) listens(t *testing.T, addrs []string) bool {
+	t.Helper()
+	missing := func(addr string) bool {
+		log := r.stdout.String()
+		return !strings.Contains(log, `"msg":"listening","addr":"`+addr+`"`) && !strings.Contains(log, "msg=listening addr="+addr+" ")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for slices.ContainsFunc(addrs, missing) {
+		select {
+		case <-r.done:
+			if r.code == 1 && slices.ContainsFunc(addrs, func(addr string) bool {
+				return strings.Contains(r.stderr.String(), "listen on "+addr+": ")
+			}) {
+				return false
+			}
+			t.Fatalf("the server exited with %d: %s", r.code, r.stderr.String())
+		case <-time.After(10 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the server does not listen on %v:\n%s\n%s", addrs, r.stdout.String(), r.stderr.String())
+		}
+	}
+	return true
+}
+
+// TestAStartOnATakenPortIsRepeated takes the port of the first start before the server binds it.
+func TestAStartOnATakenPortIsRepeated(t *testing.T) {
+	t.Parallel()
+	dir := folder(t, map[string]string{"index.html": "<p>own</p>"})
+	var taken []string
+	_, addrs := serveOnFree(t, 1, func(addrs []string) *running {
+		if taken == nil {
+			taken = addrs
+			// An error says that another process holds the port, which is the same case.
+			if ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", addrs[0]); err == nil {
+				t.Cleanup(func() { _ = ln.Close() })
+			}
+		}
+		return start(t, nil, "serve", "--listen", addrs[0], dir)
+	})
+	if addrs[0] == taken[0] {
+		t.Fatalf("the server listens on %s, which was taken", addrs[0])
+	}
+	if code, body := status(t, "http://"+addrs[0]+"/"); code != http.StatusOK || body != "<p>own</p>" {
+		t.Errorf("GET / = %d %q", code, body)
+	}
 }
 
 func status(t *testing.T, url string) (code int, body string) {
@@ -150,9 +236,11 @@ func TestAFlagWinsOverItsVariable(t *testing.T) {
 // in place of two variables. A file named like a manifest inside the site is an ordinary file.
 func TestServeWithoutADirectoryIsUnchanged(t *testing.T) {
 	t.Parallel()
-	addr := freeAddr(t)
 	environ := site(t, "robots: {noindex: true}\n", map[string]string{"index.html": "<p>hello</p>", "static-server.yaml": "public: file\n"})
-	start(t, environ, "serve", "--listen", addr, "--log-level", "debug")
+	_, addrs := serveOnFree(t, 1, func(addrs []string) *running {
+		return start(t, environ, "serve", "--listen", addrs[0], "--log-level", "debug")
+	})
+	addr := addrs[0]
 	if code, body := status(t, "http://"+addr+"/"); code != http.StatusOK || body != "<p>hello</p>" {
 		t.Errorf("GET / = %d %q", code, body)
 	}
@@ -188,9 +276,12 @@ func TestServeADirectory(t *testing.T) {
 
 	t.Run("the manifest of the directory", func(t *testing.T) {
 		t.Parallel()
-		addr := freeAddr(t)
 		// The directory argument wins over the variable, and the manifest comes from the directory.
-		start(t, []string{"STATIC_SERVER_DIR=" + t.TempDir()}, "serve", "--listen", addr, dir)
+		environ := []string{"STATIC_SERVER_DIR=" + t.TempDir()}
+		_, addrs := serveOnFree(t, 1, func(addrs []string) *running {
+			return start(t, environ, "serve", "--listen", addrs[0], dir)
+		})
+		addr := addrs[0]
 		if code, body := status(t, "http://"+addr+"/some/route"); code != http.StatusOK || body != "<p>home</p>" {
 			t.Errorf("GET /some/route = %d %q, want the index: the manifest says spa", code, body)
 		}
@@ -207,8 +298,11 @@ func TestServeADirectory(t *testing.T) {
 
 	t.Run("a named manifest inside the directory", func(t *testing.T) {
 		t.Parallel()
-		addr := freeAddr(t)
-		start(t, nil, "serve", "--listen", addr, "--manifest", filepath.Join(dir, "conf", "other.yaml"), dir)
+		manifest := filepath.Join(dir, "conf", "other.yaml")
+		_, addrs := serveOnFree(t, 1, func(addrs []string) *running {
+			return start(t, nil, "serve", "--listen", addrs[0], "--manifest", manifest, dir)
+		})
+		addr := addrs[0]
 		if code, _ := status(t, "http://"+addr+"/some/route"); code != http.StatusNotFound {
 			t.Errorf("GET /some/route = %d, want 404: the named manifest says site", code)
 		}

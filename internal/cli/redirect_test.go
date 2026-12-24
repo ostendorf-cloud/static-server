@@ -41,10 +41,13 @@ func TestServeWithARedirectListener(t *testing.T) {
 	t.Parallel()
 	certFile, keyFile := certificate(t, t.TempDir())
 	dir := folder(t, map[string]string{"index.html": "<p>home</p>"})
-	site, plain := freeAddr(t), freeAddr(t)
-	_, port, _ := net.SplitHostPort(site)
-	r := start(t, nil, "serve", "--listen", site, "--tls-cert", certFile, "--tls-key", keyFile,
-		"--redirect-listen", plain, "--redirect-hosts", "example.com:"+port+",www.example.com", dir)
+	var port string
+	r, addrs := serveOnFree(t, 2, func(addrs []string) *running {
+		_, port, _ = net.SplitHostPort(addrs[0])
+		return start(t, nil, "serve", "--listen", addrs[0], "--tls-cert", certFile, "--tls-key", keyFile,
+			"--redirect-listen", addrs[1], "--redirect-hosts", "example.com:"+port+",www.example.com", dir)
+	})
+	plain := addrs[1]
 
 	for _, tt := range []struct {
 		host, path string

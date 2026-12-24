@@ -4,7 +4,6 @@ package cli_test
 
 import (
 	"bytes"
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -21,8 +20,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/ostendorf-cloud/static-server/internal/cli"
 )
 
 // certificate writes a certificate and its key for 127.0.0.1 into dir and returns both paths.
@@ -210,19 +207,10 @@ func TestAFileWithTheContentOfTheKeyIsNeverServed(t *testing.T) {
 		paths = append(paths, "/out.txt")
 	}
 
-	addr := freeAddr(t)
-	ctx, stop := context.WithCancel(t.Context())
-	done := make(chan int, 1)
-	var out, errOut bytes.Buffer
-	go func() {
-		done <- cli.Run(ctx, []string{"serve"}, cli.Process{
-			Environ: l.environ(certFile, keyFile, "STATIC_SERVER_LISTEN_ADDR="+addr), Stdout: &out, Stderr: &errOut,
-		})
-	}()
-	t.Cleanup(func() {
-		stop()
-		<-done
+	r, addrs := serveOnFree(t, 1, func(addrs []string) *running {
+		return start(t, l.environ(certFile, keyFile, "STATIC_SERVER_LISTEN_ADDR="+addrs[0]), "serve")
 	})
+	addr := addrs[0]
 	client := &http.Client{Transport: &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13}, //nolint:gosec // The certificate of this test.
 	}}
@@ -244,9 +232,8 @@ func TestAFileWithTheContentOfTheKeyIsNeverServed(t *testing.T) {
 				return resp.StatusCode, string(body)
 			}
 			select {
-			case code := <-done:
-				done <- code
-				t.Fatalf("the server exited with %d: %s", code, errOut.String())
+			case <-r.done:
+				t.Fatalf("the server exited with %d: %s", r.code, r.stderr.String())
 			case <-time.After(20 * time.Millisecond):
 			}
 			if time.Now().After(deadline) {
