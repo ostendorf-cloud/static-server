@@ -359,7 +359,9 @@ func serveSite(ctx context.Context, in input, p Process) error {
 		replaceable.current.Store(&first)
 		handler = replaceable
 		logger.WarnContext(ctx, "watch mode is on: the server reads the site again when its files change. It is for local development")
-		go watchSite(ctx, in, s.Dir, replaceable, logger, m)
+		// The watcher gets its own copy of the settings: load writes into them, and Run reads them
+		// when the start fails.
+		go watchSite(ctx, input{env: maps.Clone(in.env), dir: in.dir}, s.Dir, replaceable, logger, m)
 	}
 	site := serve.NewServer(s.ListenAddr, limiter.Requests(handler), logger)
 	site.IdleTimeout = s.IdleTimeout

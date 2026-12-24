@@ -3,6 +3,7 @@
 package cli_test
 
 import (
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -125,5 +126,30 @@ func TestWatchIsRefusedOffTheLoopback(t *testing.T) {
 				t.Errorf("serve %v = %d %q, want 1 with %q", tt.args, code, errOut, tt.want)
 			}
 		})
+	}
+}
+
+// The watcher of a start that fails still runs while the error is logged, so it must not share the
+// settings with it. Without that, the race detector fails this test. The race depends on timing,
+// so the start is repeated.
+func TestWatchOnATakenPortReportsTheAddress(t *testing.T) {
+	t.Parallel()
+	taken, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = taken.Close() })
+	addr := taken.Addr().String()
+	dir := folder(t, map[string]string{"index.html": "<p>one</p>"})
+	for range 10 {
+		r := start(t, nil, "serve", "--watch", "--listen", addr, dir)
+		select {
+		case <-r.done:
+		case <-time.After(15 * time.Second):
+			t.Fatal("the start on a taken port did not end")
+		}
+		if r.code != 1 || !strings.Contains(r.stderr.String(), "listen on "+addr) {
+			t.Errorf("serve --watch on a taken port = %d %q, want 1 with the address", r.code, r.stderr.String())
+		}
 	}
 }
