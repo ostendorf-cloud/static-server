@@ -50,9 +50,9 @@ const pick = (value: unknown) => (variants as readonly string[]).includes(value 
         />
       </div>
     </UiTabs>
-    <div v-if="links.first" :data-ss-any="links.first" class="mt-10 text-center">
+    <div v-for="href in links.first" :key="href" :data-ss-any="href" class="mt-10 text-center">
       <UiButton as-child variant="outline">
-        <a :href="links.first">{{ t('use.link') }}<ArrowRight aria-hidden="true" /></a>
+        <a :href="href">{{ t('use.link') }}<ArrowRight aria-hidden="true" /></a>
       </UiButton>
     </div>
   </section>

@@ -19,9 +19,9 @@ const links = useSiteLinks()
           :title="t('license.title')"
           :intro="t('license.text')"
         />
-        <div v-if="links.repository" :data-ss-any="links.repository" class="mt-8">
+        <div v-for="href in links.repository" :key="href" :data-ss-any="href" class="mt-8">
           <UiButton as-child variant="outline">
-            <a :href="links.repository"><GithubMark />{{ t('license.sourceLink') }}</a>
+            <a :href="href"><GithubMark />{{ t('license.sourceLink') }}</a>
           </UiButton>
         </div>
       </div>

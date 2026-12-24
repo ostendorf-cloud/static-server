@@ -37,7 +37,21 @@ Build the site once. The build writes placeholders, and the server replaces them
   ```
 
 - Write the end tag of every element that can be removed.
-- A page that hydrates also hides the element in its own code when the value is an empty string.
+
+## Pages that hydrate
+
+- In Vue and Nuxt, render an element that the server can remove with `v-for` over a list that holds the address, or nothing when it is empty. Never use `v-if`:
+
+  ```vue
+  <li v-for="href in address ? [address] : []" :key="href" :data-ss-any="href">
+    <a :href="href">Imprint</a>
+  </li>
+  ```
+
+- The reason: the server removes the element and keeps comments. An empty `v-for` expects its two comments, and they are there. An empty `v-if` expects a comment that the build never wrote, so Vue reports a mismatch and deletes the next element.
+- Put the `v-for` on the outermost element that the server removes, also on a wrapper with `data-ss-any`.
+- `data-allow-mismatch` hides the message and not the damage.
+- Test it: a browser test loads the built site on static-server with every address empty, waits until the page has hydrated, and fails on a console error or a page error.
 
 ## One build.env
 
