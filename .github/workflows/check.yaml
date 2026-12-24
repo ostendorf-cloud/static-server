@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # One job per check, named like the check. Each job runs exactly one task,
 # the same one a person runs locally.
+# The job affected lists the macOS checks that a pull request can affect, and the other macOS
+# jobs are skipped. A skipped job counts as passed. The release pull request and a push to main
+# run every check. Both macOS jobs run when affected does not succeed.
 name: check
 
 on:
@@ -16,6 +19,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The one job that runs no task: it reads .github/affected-checks*.json, see the script.
+  affected:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      checks: ${{ steps.affected.outputs.checks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: python
+      - id: affected
+        run: >-
+          python scripts/affected_checks.py --base "$BASE" --head "$HEAD" --event "$EVENT"
+          --repository "$REPOSITORY" --head-ref="$HEAD_REF"
+          --head-repository="$HEAD_REPOSITORY"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          EVENT: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+
   binaries:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -149,7 +179,7 @@ jobs:
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - run: task check:docs-i18n
 
-  # The one job without a task: see the skill code-scanning.
+  # This job runs no task either: see the skill code-scanning.
   dependency-review:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -275,6 +305,8 @@ jobs:
   # The same tests on the other systems that get a binary. They install only what the task needs:
   # not every tool of mise.toml exists for these systems.
   go-test-macos:
+    needs: affected
+    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'go-test-macos')) }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -400,6 +432,8 @@ jobs:
       - run: task check:smoke
 
   smoke-macos:
+    needs: affected
+    if: ${{ !cancelled() && (needs.affected.result != 'success' || contains(fromJSON(needs.affected.outputs.checks), 'smoke-macos')) }}
     runs-on: macos-latest
     timeout-minutes: 10
     steps:

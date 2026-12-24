@@ -24,6 +24,12 @@ The full run builds images, starts a k3s cluster and runs browsers. A lower conc
 
 Each check is its own task named `check:<name>`. CI runs one job per check, named like the check. Each job is a required status of `main`.
 
+A pull request runs `go-test-macos` and `smoke-macos` only when its files can affect them. The job `affected` decides it with `scripts/affected_checks.py` from `.github/affected-checks.json`. A skipped job counts as passed. When `affected` fails, both run.
+
+The release pull request (branch `release-me/main` of this repository, not a fork) and a push to `main` run every check. `task check` always runs everything.
+
+A Go test that starts to read a path outside its package needs that path in the map. `check:scripts-test` fails when the map misses a package the macOS checks build, or when a test reads files by path and is not listed.
+
 - `check:go-lint`, `check:go-test` and `check:go-vuln` cover the Go code. The tests run with the race detector.
 - `check:fuzz` runs every fuzz test for a short time. A finding is a bug to fix, and its input becomes a seed in `testdata`.
 - `check:image` builds the base image and the two examples, and runs each of them read-only, without capabilities and without network. It then runs each with a published port on the loopback address and reads real answers.
