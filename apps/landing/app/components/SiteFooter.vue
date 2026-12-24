@@ -8,14 +8,13 @@ const linkClass =
 
 // The imprint and the privacy policy are hosted by the operator. They show when the settings of
 // the running image name them, and they are absent otherwise.
-const legal = computed(() =>
-  [
-    { href: links.value.imprint, label: t('footer.imprint') },
-    { href: links.value.privacy, label: t('footer.privacy') },
-  ].filter((item): item is { href: string; label: string } => item.href !== null),
-)
-// The nav stays while one of its links is set. The file server reads this attribute.
-const legalSettings = computed(() => legal.value.map((item) => item.href).join(' '))
+const legal = computed(() => [
+  ...links.value.imprint.map((href) => ({ href, label: t('footer.imprint') })),
+  ...links.value.privacy.map((href) => ({ href, label: t('footer.privacy') })),
+])
+// The nav stays while one of its links is set: the file server reads these addresses. It is a list
+// of one or none for the same reason as the links.
+const legalNav = computed(() => (legal.value.length > 0 ? [legal.value.map((item) => item.href).join(' ')] : []))
 </script>
 
 <template>
@@ -31,21 +30,21 @@ const legalSettings = computed(() => legal.value.map((item) => item.href).join('
       <div class="flex flex-col gap-3 sm:items-end">
         <nav :aria-label="t('footer.label')">
           <ul class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-            <li v-if="links.docs" :data-ss-any="links.docs">
-              <a :class="linkClass" :href="links.docs">{{ t('footer.docs') }}</a>
+            <li v-for="href in links.docs" :key="href" :data-ss-any="href">
+              <a :class="linkClass" :href="href">{{ t('footer.docs') }}</a>
             </li>
-            <li v-if="links.security" :data-ss-any="links.security">
-              <a :class="linkClass" :href="links.security">{{ t('footer.security') }}</a>
+            <li v-for="href in links.security" :key="href" :data-ss-any="href">
+              <a :class="linkClass" :href="href">{{ t('footer.security') }}</a>
             </li>
-            <li v-if="links.repository" :data-ss-any="links.repository">
-              <a :class="linkClass" :href="links.repository">{{ t('footer.github') }}</a>
+            <li v-for="href in links.repository" :key="href" :data-ss-any="href">
+              <a :class="linkClass" :href="href">{{ t('footer.github') }}</a>
             </li>
-            <li v-if="links.license" :data-ss-any="links.license">
-              <a :class="linkClass" :href="links.license">{{ t('footer.licenseLink') }}</a>
+            <li v-for="href in links.license" :key="href" :data-ss-any="href">
+              <a :class="linkClass" :href="href">{{ t('footer.licenseLink') }}</a>
             </li>
           </ul>
         </nav>
-        <nav v-if="legal.length > 0" :data-ss-any="legalSettings" :aria-label="t('footer.legalLabel')">
+        <nav v-for="addresses in legalNav" :key="addresses" :data-ss-any="addresses" :aria-label="t('footer.legalLabel')">
           <ul class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
             <li v-for="item in legal" :key="item.href" :data-ss-any="item.href">
               <a :class="linkClass" :href="item.href" target="_blank" rel="noopener noreferrer"
