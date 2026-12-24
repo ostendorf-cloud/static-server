@@ -4,7 +4,6 @@ package cli_test
 
 import (
 	"bytes"
-	"context"
 	"net/http"
 	"regexp"
 	"strings"
@@ -14,29 +13,14 @@ import (
 	"github.com/ostendorf-cloud/static-server/internal/cli"
 )
 
-// startOn runs serve on a free address, with or without a terminal, and returns the address.
-func startOn(t *testing.T, terminal bool, extra []string, args ...string) (addr string, out *output) {
+// serveWithLog runs serve on a free address, with or without a terminal, and returns the address.
+func serveWithLog(t *testing.T, terminal bool, extra []string, args ...string) (r *running, addr string) {
 	t.Helper()
-	addr = freeAddr(t)
 	environ := append(site(t, "", map[string]string{"index.html": "<p>home</p>"}), extra...)
-	ctx, stop := context.WithCancel(t.Context())
-	out = &output{}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		cli.Run(ctx, append([]string{"serve", "--listen", addr}, args...), cli.Process{
-			Environ: environ, Stdout: out, Stderr: out, Version: "1", Revision: "r", Terminal: terminal,
-		})
-	}()
-	t.Cleanup(func() {
-		stop()
-		select {
-		case <-done:
-		case <-time.After(15 * time.Second):
-			t.Error("the server did not stop")
-		}
+	r, addrs := serveOnFree(t, 1, func(addrs []string) *running {
+		return startOn(t, terminal, environ, append([]string{"serve", "--listen", addrs[0]}, args...)...)
 	})
-	return addr, out
+	return r, addrs[0]
 }
 
 func TestTheLogFormatFollowsTheOutput(t *testing.T) {
@@ -58,11 +42,11 @@ func TestTheLogFormatFollowsTheOutput(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			addr, out := startOn(t, tt.terminal, tt.extra, tt.args...)
+			r, addr := serveWithLog(t, tt.terminal, tt.extra, tt.args...)
 			resp := waitFor(t, "http://"+addr+"/")
 			_ = resp.Body.Close()
-			if !strings.Contains(out.String(), tt.want) {
-				t.Errorf("the log has no %q:\n%s", tt.want, out.String())
+			if !strings.Contains(r.stdout.String(), tt.want) {
+				t.Errorf("the log has no %q:\n%s", tt.want, r.stdout.String())
 			}
 		})
 	}
@@ -91,21 +75,21 @@ func TestALogFormatThatIsNoneStopsTheStart(t *testing.T) {
 // their own or to move the cursor of a terminal. Each request stays one line of plain text.
 func TestTheTextLogKeepsARequestOnItsLine(t *testing.T) {
 	t.Parallel()
-	addr, out := startOn(t, true, nil)
+	r, addr := serveWithLog(t, true, nil)
 	first := waitFor(t, "http://"+addr+"/")
 	_ = first.Body.Close()
 	deadline := time.Now().Add(10 * time.Second)
 	requests := func(want int) {
 		t.Helper()
-		for strings.Count(out.String(), "msg=request") < want {
+		for strings.Count(r.stdout.String(), "msg=request") < want {
 			if time.Now().After(deadline) {
-				t.Fatalf("the log has not %d requests:\n%s", want, out.String())
+				t.Fatalf("the log has not %d requests:\n%s", want, r.stdout.String())
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
 	requests(1)
-	before := strings.Count(out.String(), "\n")
+	before := strings.Count(r.stdout.String(), "\n")
 	paths := []string{
 		"/a%0Alevel=ERROR%20msg=forged",
 		"/a%0D%0Atime=2026-01-01%20level=ERROR%20msg=forged",
@@ -127,9 +111,12 @@ func TestTheTextLogKeepsARequestOnItsLine(t *testing.T) {
 		_ = resp.Body.Close()
 		requests(i + 2)
 	}
-	log := out.String()
+	log := r.stdout.String()
 	if got := strings.Count(log, "\n") - before; got != len(paths) {
 		t.Errorf("%d requests wrote %d lines:\n%s", len(paths), got, log)
+	}
+	if errOut := r.stderr.String(); errOut != "" {
+		t.Errorf("the server wrote to standard error: %q", errOut)
 	}
 	for _, c := range log {
 		if c != '\n' && (c < 0x20 || c == 0x7f || c == 0x2028) {

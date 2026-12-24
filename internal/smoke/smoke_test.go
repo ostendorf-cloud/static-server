@@ -52,6 +52,11 @@ func write(t *testing.T, path, content string) {
 	}
 }
 
+// listenAttempts is how often a test starts the server before it gives up.
+const listenAttempts = 5
+
+// freeAddr returns an address whose port was free a moment ago. Another process can take the
+// port before the server binds it, so a test repeats the start with a new address.
 func freeAddr(t *testing.T) string {
 	t.Helper()
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
@@ -107,6 +112,66 @@ func buildBinary(t *testing.T, dir string) string {
 	return binary
 }
 
+// process is a server that runs until its test ends.
+type process struct {
+	cmd            *exec.Cmd
+	stdout, stderr buffer
+	// exited is closed when the server returned. Then err holds how.
+	exited chan struct{}
+	err    error
+}
+
+// serveOnFree serves site on a free address and returns when the server listens there. When the
+// port was taken before the server bound it, the start is repeated with a new address.
+func serveOnFree(t *testing.T, binary, site string) (*process, string) {
+	t.Helper()
+	for range listenAttempts {
+		addr := freeAddr(t)
+		p := &process{exited: make(chan struct{})}
+		p.cmd = exec.CommandContext(t.Context(), binary, "serve", "--listen", addr, site) //nolint:gosec // The binary this test built.
+		p.cmd.Env = []string{}
+		p.cmd.Stdout, p.cmd.Stderr = &p.stdout, &p.stderr
+		if err := p.cmd.Start(); err != nil {
+			t.Fatalf("start the server: %v", err)
+		}
+		go func() {
+			defer close(p.exited)
+			p.err = p.cmd.Wait()
+		}()
+		t.Cleanup(func() {
+			_ = p.cmd.Process.Kill() // An error says that the server is gone already.
+			<-p.exited
+		})
+		if p.listens(t, addr) {
+			return p, addr
+		}
+		t.Logf("the port of %s was taken before the server listened, trying again", addr)
+	}
+	t.Fatalf("the server found no free port in %d attempts", listenAttempts)
+	return nil, ""
+}
+
+// listens waits until the server logs that it listens on addr. It returns false when the server
+// exited because it could not bind addr.
+func (p *process) listens(t *testing.T, addr string) bool {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for !strings.Contains(p.stdout.String(), `"msg":"listening","addr":"`+addr+`"`) {
+		select {
+		case <-p.exited:
+			if strings.Contains(p.stderr.String(), "listen on "+addr+": ") {
+				return false
+			}
+			t.Fatalf("the server exited: %v\n%s\n%s", p.err, p.stdout.String(), p.stderr.String())
+		case <-time.After(50 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the server does not listen on %s:\n%s\n%s", addr, p.stdout.String(), p.stderr.String())
+		}
+	}
+	return true
+}
+
 func TestTheBinaryServesADirectory(t *testing.T) {
 	work := t.TempDir()
 	binary := buildBinary(t, work)
@@ -138,37 +203,10 @@ func TestTheBinaryServesADirectory(t *testing.T) {
 		t.Fatalf("check = %q, %v", out, err)
 	}
 
-	addr := freeAddr(t)
-	var stdout, stderr buffer
-	server := exec.CommandContext(t.Context(), binary, "serve", "--listen", addr, site) //nolint:gosec // The binary this test built.
-	server.Env = []string{}
-	server.Stdout, server.Stderr = &stdout, &stderr
-	if err := server.Start(); err != nil {
-		t.Fatalf("start the server: %v", err)
-	}
-	// exited is closed when the server returned. Then waitErr holds how.
-	var waitErr error
-	exited := make(chan struct{})
-	go func() {
-		defer close(exited)
-		waitErr = server.Wait()
-	}()
-	t.Cleanup(func() {
-		_ = server.Process.Kill() // An error says that the server is gone already.
-		<-exited
-	})
-
+	server, addr := serveOnFree(t, binary, site)
 	base := "http://" + addr
-	deadline := time.Now().Add(20 * time.Second)
-	for request(t.Context(), http.MethodGet, base+"/healthz").code != http.StatusOK {
-		select {
-		case <-exited:
-			t.Fatalf("the server exited: %v\n%s\n%s", waitErr, stdout.String(), stderr.String())
-		case <-time.After(50 * time.Millisecond):
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the server did not answer:\n%s\n%s", stdout.String(), stderr.String())
-		}
+	if a := request(t.Context(), http.MethodGet, base+"/healthz"); a.code != http.StatusOK {
+		t.Fatalf("GET /healthz = %d %q", a.code, a.body)
 	}
 
 	t.Run("pages", func(t *testing.T) {
@@ -225,18 +263,18 @@ func TestTheBinaryServesADirectory(t *testing.T) {
 		// A console event cannot be sent to one process here. The clean stop is tested on the other systems.
 		return
 	}
-	if err := server.Process.Signal(os.Interrupt); err != nil {
+	if err := server.cmd.Process.Signal(os.Interrupt); err != nil {
 		t.Fatalf("signal the server: %v", err)
 	}
 	select {
-	case <-exited:
-		if waitErr != nil {
-			t.Errorf("the server did not exit with 0: %v\n%s", waitErr, stderr.String())
+	case <-server.exited:
+		if server.err != nil {
+			t.Errorf("the server did not exit with 0: %v\n%s", server.err, server.stderr.String())
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("the server did not stop")
 	}
-	if !strings.Contains(stdout.String(), "shutting down") {
-		t.Errorf("the log has no shutdown line:\n%s", stdout.String())
+	if !strings.Contains(server.stdout.String(), "shutting down") {
+		t.Errorf("the log has no shutdown line:\n%s", server.stdout.String())
 	}
 }

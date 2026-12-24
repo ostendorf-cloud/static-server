@@ -5,6 +5,7 @@
 package smoke_test
 
 import (
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -120,18 +121,26 @@ func TestTheBinaryRunsAsAService(t *testing.T) {
 	if !strings.EqualFold(config.ServiceStartName, `NT AUTHORITY\LocalService`) || config.StartType != mgr.StartAutomatic {
 		t.Errorf("the service runs as %q with the start type %d", config.ServiceStartName, config.StartType)
 	}
-	if err := service.Start(); err != nil {
-		t.Fatalf("start the service: %v", err)
+	// The first port is taken on purpose, so every run proves the repeated start. An error says
+	// that another process holds the port, which is the same case.
+	if ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", addr); err == nil {
+		defer func() { _ = ln.Close() }()
+	}
+	// The service has no output to read, so a port that was taken before the server bound it shows
+	// only as a service that stopped. Then the service gets a new address and starts again.
+	for attempt := 1; !startService(t, service, addr); attempt++ {
+		if attempt == listenAttempts {
+			t.Fatalf("the service stopped in each of %d attempts", listenAttempts)
+		}
+		next := freeAddr(t)
+		config.BinaryPathName = strings.Replace(config.BinaryPathName, addr, next, 1)
+		if err := service.UpdateConfig(config); err != nil {
+			t.Fatalf("give the service a new address: %v", err)
+		}
+		t.Logf("the service stopped on %s, trying again on %s", addr, next)
+		addr = next
 	}
 	base := "http://" + addr
-	deadline := time.Now().Add(30 * time.Second)
-	for request(t.Context(), http.MethodGet, base+"/healthz").code != http.StatusOK {
-		if time.Now().After(deadline) {
-			status, _ := service.Query()
-			t.Fatalf("the service did not answer: state %d, exit code %d", status.State, status.Win32ExitCode)
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
 	if a := request(t.Context(), http.MethodGet, base+"/"); a.code != http.StatusOK || !strings.Contains(a.body, "<p>home</p>") || a.header.Get("Content-Security-Policy") == "" {
 		t.Errorf("GET / from the service = %d %q %v", a.code, a.body, a.header)
 	}
@@ -144,5 +153,32 @@ func TestTheBinaryRunsAsAService(t *testing.T) {
 	}
 	if a := request(t.Context(), http.MethodGet, base+"/healthz"); a.code == http.StatusOK {
 		t.Error("the server still answers after the removal")
+	}
+}
+
+// startService starts the service and waits until the page of the site answers on addr. It
+// returns false when the service stopped instead.
+func startService(t *testing.T, service *mgr.Service, addr string) bool {
+	t.Helper()
+	if err := service.Start(); err != nil {
+		t.Fatalf("start the service: %v", err)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		status, err := service.Query()
+		if err != nil {
+			t.Fatalf("query the service: %v", err)
+		}
+		if status.State == svc.Stopped {
+			t.Logf("the service stopped with exit code %d", status.ServiceSpecificExitCode)
+			return false
+		}
+		if a := request(t.Context(), http.MethodGet, "http://"+addr+"/"); a.code == http.StatusOK && strings.Contains(a.body, "<p>home</p>") {
+			return true
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the service did not answer: state %d, exit code %d", status.State, status.Win32ExitCode)
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
 }
