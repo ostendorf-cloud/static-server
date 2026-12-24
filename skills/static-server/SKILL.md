@@ -1,6 +1,6 @@
 ---
 name: static-server
-description: "Rules for serving a static site or a single page app with static-server: image, manifest, runtime settings, compressed files, browser tests. Use when writing its Containerfile, static-server.yaml or the build of the site."
+description: "Rules for serving a static site or a single page app with static-server: image, manifest, placeholders, runtime settings, compressed files, browser tests. Use when writing its Containerfile, static-server.yaml or the build of the site."
 license: Apache-2.0
 ---
 
@@ -24,6 +24,11 @@ license: Apache-2.0
 - Set `runtime_config.path: /config.json` and list the settings in `runtime_config.variables`. Neither has a default.
 - A variable that is not set is missing in the file. The app validates what it loads.
 - The app loads `config.json` relative to its base path, before it starts.
+
+## Placeholders
+
+- A prerendered page gets each address and the base path at start: the build writes placeholders. Read [references/placeholders.md](references/placeholders.md) first.
+- The operator sets `STATIC_SERVER_PUBLIC_URL` to the public address with its base path.
 
 ## Compressed files
 
