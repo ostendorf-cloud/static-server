@@ -111,7 +111,7 @@ func TestParseRefuses(t *testing.T) {
 		{"limit too high", "limits:\n  max_connections: 1000000\n", "max_connections"},
 		{"limit floor too low", "limits:\n  response_timeout_floor: 1\n", "response_timeout_floor"},
 		{"limit rate negative", "limits:\n  min_rate: -1\n", "min_rate"},
-		{"slow rate zero is default but negative fails", "limits:\n  slow_rate: -5\n", "slow_rate"},
+		{"slow rate negative", "limits:\n  slow_rate: -5\n", "slow_rate"},
 		{"slow share over 100", "limits:\n  slow_share: 101\n", "slow_share"},
 		{"slow share negative", "limits:\n  slow_share: -1\n", "slow_share"},
 		{"proxy limit too high", "limits:\n  max_requests_per_proxy: 5000000\n", "max_requests_per_proxy"},
@@ -174,5 +174,38 @@ func TestNoStoreMayOverlapImmutable(t *testing.T) {
 	}
 	if len(m.Cache.NoStore) != 1 || m.Cache.NoStore[0] != "assets/" {
 		t.Errorf("NoStore = %v", m.Cache.NoStore)
+	}
+}
+
+func TestTheNumbersOfTheLimitsAreWholeNumbersInTheirRange(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{
+		"max_connections", "response_timeout_floor", "min_rate", "max_connections_per_client",
+		"max_requests_per_proxy", "slow_rate", "slow_share", "idle_timeout",
+	} {
+		t.Run(key, func(t *testing.T) {
+			t.Parallel()
+			for _, v := range []string{"0", "null", "~", "", "1.8", "50.0", "1e1", "'50'", "true", "-1", "99999999999999999999"} {
+				_, err := manifest.Parse(strings.NewReader("limits:\n  " + key + ": " + v + "\n"))
+				if err == nil || !strings.Contains(err.Error(), "must be a whole number") {
+					t.Errorf("%s: %q = %v, want an error", key, v, err)
+				}
+			}
+			if _, err := manifest.Parse(strings.NewReader("limits:\n  " + key + ": 50\n")); err != nil {
+				t.Errorf("%s: 50 = %v", key, err)
+			}
+		})
+	}
+}
+
+func TestLimitsWithoutANumberAreFine(t *testing.T) {
+	t.Parallel()
+	for _, in := range []string{"limits:\n", "limits: {}\n", "limits:\n  trusted_proxies: null\n", "limits:\n  trusted_proxies: []\n"} {
+		if _, err := manifest.Parse(strings.NewReader(in)); err != nil {
+			t.Errorf("Parse(%q) = %v", in, err)
+		}
+	}
+	if _, err := manifest.Parse(strings.NewReader("limits:\n  slow: 1\n")); err == nil || !strings.Contains(err.Error(), "field slow not found") {
+		t.Errorf("an unknown key below limits = %v", err)
 	}
 }

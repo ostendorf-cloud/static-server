@@ -246,14 +246,14 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 	}
 	s.NoIndex = r.boolean("NOINDEX", bool(m.Robots.NoIndex))
 	s.HSTSIncludeSubdomains = m.HSTS.IncludeSubdomains == nil || bool(*m.HSTS.IncludeSubdomains)
-	s.MaxConnections = orDefault(m.Limits.MaxConnections, manifest.DefaultMaxConnections)
-	s.ResponseFloor = time.Duration(orDefault(m.Limits.ResponseTimeoutFloor, manifest.DefaultResponseFloor)) * time.Second
-	s.MinRate = orDefault(m.Limits.MinRate, manifest.DefaultMinRate) << 10
-	s.MaxConnectionsPerClient = orDefault(m.Limits.MaxConnectionsPerClient, manifest.DefaultPerClient)
-	s.MaxRequestsPerProxy = orDefault(m.Limits.MaxRequestsPerProxy, manifest.DefaultPerProxy)
-	s.SlowRate = orDefault(m.Limits.SlowRate, manifest.DefaultSlowRate) << 10
-	s.SlowShare = orDefault(m.Limits.SlowShare, manifest.DefaultSlowShare)
-	s.IdleTimeout = time.Duration(orDefault(m.Limits.IdleTimeout, manifest.DefaultIdleTimeout)) * time.Second
+	s.MaxConnections = int(*m.Limits.MaxConnections)
+	s.ResponseFloor = time.Duration(*m.Limits.ResponseTimeoutFloor) * time.Second
+	s.MinRate = int(*m.Limits.MinRate) << 10
+	s.MaxConnectionsPerClient = int(*m.Limits.MaxConnectionsPerClient)
+	s.MaxRequestsPerProxy = int(*m.Limits.MaxRequestsPerProxy)
+	s.SlowRate = int(*m.Limits.SlowRate) << 10
+	s.SlowShare = int(*m.Limits.SlowShare)
+	s.IdleTimeout = time.Duration(*m.Limits.IdleTimeout) * time.Second
 	for _, entry := range m.Limits.TrustedProxies {
 		if prefix, err := manifest.ParseTrusted(entry); err == nil {
 			s.TrustedProxies = append(s.TrustedProxies, prefix)
@@ -410,13 +410,6 @@ func samePort(a, b string) bool {
 	}
 	unspecified := func(h string) bool { ip := net.ParseIP(h); return h == "" || (ip != nil && ip.IsUnspecified()) }
 	return hostA == hostB || unspecified(hostA) || unspecified(hostB)
-}
-
-func orDefault(v, fallback int) int {
-	if v == 0 {
-		return fallback
-	}
-	return v
 }
 
 // loopbackDefault binds an address that names only a port, such as :9091 or 9091, to the loopback
