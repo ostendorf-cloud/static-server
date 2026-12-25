@@ -169,6 +169,11 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if target, ok := a.directory(r.URL.Path); ok {
 		target += redirectQuery(r)
+		// The redirect carries the query, so it is not stored when the directory or its page is not.
+		name := strings.TrimPrefix(cleanPath(r.URL.Path), "/")
+		if a.underNoStore(name, a.view.files[name+"/"+indexName]) {
+			w.Header().Set("Cache-Control", cacheNoStore)
+		}
 		// The target is the base path and the name of a directory of the site, so it stays on this host.
 		http.Redirect(w, r, target, http.StatusMovedPermanently) //nolint:gosec // Not an open redirect.
 		return

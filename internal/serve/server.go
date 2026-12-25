@@ -106,6 +106,10 @@ func Handler(app *App, o Options, logger *slog.Logger, m *metrics.Metrics) http.
 			switch {
 			case r.URL.Path == base:
 				target := base + "/" + redirectQuery(r)
+				// It carries the query, so it follows the no_store rule of the page it leads to.
+				if app.underNoStore(app.view.files[indexName]) {
+					w.Header().Set("Cache-Control", cacheNoStore)
+				}
 				// The target starts with the configured path, so it stays on this host.
 				http.Redirect(w, r, target, http.StatusMovedPermanently) //nolint:gosec // Not an open redirect.
 				return

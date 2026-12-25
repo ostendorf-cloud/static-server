@@ -3,6 +3,7 @@
 package serve_test
 
 import (
+	"io/fs"
 	"net/http"
 	"strings"
 	"testing"
@@ -103,5 +104,36 @@ func TestNoStoreOfTheRuntimeConfig(t *testing.T) {
 		if got := get(t, h, path).Header().Get("Cache-Control"); got != want {
 			t.Errorf("GET %s: Cache-Control = %q, want %q", path, got, want)
 		}
+	}
+}
+
+func TestNoStoreOfTheRedirectOfADirectory(t *testing.T) {
+	t.Parallel()
+	files := noStoreFiles(t)
+	files["docs/index.html"] = &fstest.MapFile{Data: []byte("<p>docs</p>")}
+	h := build(t, files, "cache:\n  no_store: [vault/]\n", nil)
+	for target, want := range map[string]struct{ location, cache string }{
+		"/vault?token=x": {"/vault/?token=x", "no-store"},
+		"/docs?token=x":  {"/docs/?token=x", ""},
+	} {
+		r := get(t, h, target)
+		if r.Code != http.StatusMovedPermanently || r.Header().Get("Location") != want.location || r.Header().Get("Cache-Control") != want.cache {
+			t.Errorf("GET %s = %d to %q, Cache-Control %q, want 301 to %q with %q",
+				target, r.Code, r.Header().Get("Location"), r.Header().Get("Cache-Control"), want.location, want.cache)
+		}
+	}
+}
+
+// The redirect from the base path carries the query too.
+func TestNoStoreOfTheRedirectOfTheBasePath(t *testing.T) {
+	t.Parallel()
+	files := fstest.MapFS{
+		"index.html":       {Data: []byte("vault/index.html"), Mode: fs.ModeSymlink},
+		"vault/index.html": {Data: []byte("<p>vault</p>")},
+	}
+	h := build(t, files, "cache:\n  no_store: [vault/]\n", map[string]string{"PUBLIC_URL": "https://example.com/app"})
+	r := get(t, h, "/app?token=x")
+	if r.Code != http.StatusMovedPermanently || r.Header().Get("Location") != "/app/?token=x" || r.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("GET /app = %d to %q, Cache-Control %q", r.Code, r.Header().Get("Location"), r.Header().Get("Cache-Control"))
 	}
 }
