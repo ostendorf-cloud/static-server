@@ -79,6 +79,11 @@ class Tags(unittest.TestCase):
             release.signer_identity("not a repository")
 
 
+# What helm prints for a chart version that is not in the registry.
+NO_CHART = (
+    'Error: failed to perform "FetchReference" on source: '
+    "ghcr.io/owner/charts/static-server:1.2.3: not found"
+)
 DIGEST_ARM = "sha256:" + "c" * 64
 INDEX = "sha256:" + "d" * 64
 BASE_INDEX = "sha256:" + "e" * 64
@@ -187,6 +192,49 @@ class Lookups(unittest.TestCase):
             fail={"docker buildx imagetools inspect": "denied", "gh api": "HTTP 404: Not Found"}
         )
         self.assertIsNone(release.published_digest(run, "Owner", "static-server", "1.2.3"))
+
+    def test_only_a_confirmed_missing_version_is_absent(self) -> None:
+        for output in (
+            "ERROR: ghcr.io/owner/static-server:1.2.3: not found",
+            "ERROR: ghcr.io/owner/static-server:1.2.3-rc.1: not found",
+            NO_CHART,
+            "gh: Package not found. (HTTP 404)",
+            "manifest unknown",
+            "name unknown",
+        ):
+            with self.subTest(output=output):
+                run = Recorder(fail={"docker buildx imagetools inspect": output})
+                self.assertIsNone(release.published_digest(run, "Owner", "static-server", "1.2.3"))
+
+    def test_any_other_error_stops_the_run(self) -> None:
+        for output in (
+            "ERROR: ghcr.io/owner/static-server:1.2.404: connection reset by peer",
+            'exec: "docker-credential-x": executable file not found in $PATH',
+            "sh: docker: not found",
+            f"ERROR: ghcr.io/owner/static-server@{DIGEST}: not found",
+        ):
+            with self.subTest(output=output):
+                run = Recorder(fail={"docker buildx imagetools inspect": output})
+                with self.assertRaises(subprocess.CalledProcessError):
+                    release.published_digest(run, "Owner", "static-server", "1.2.404")
+
+    def test_a_lookup_without_exactly_one_digest_builds_and_pushes_nothing(self) -> None:
+        directory = Path(tempfile.mkdtemp())
+        for output in ("", "no digest", f"{DIGEST}\n{INDEX}", DIGEST[:-1], DIGEST + "a"):
+            for step in ("platform", "manifest"):
+                with self.subTest(output=output, step=step):
+                    run = Recorder(answers={"docker buildx imagetools inspect": output})
+                    with self.assertRaisesRegex(ValueError, "exactly one digest"):
+                        if step == "platform":
+                            release.release_image_platform(
+                                run, "static-server", "linux/arm64", "v1.2.3", "Owner",
+                                REVISION, NOW, directory,
+                            )  # fmt: skip
+                        else:
+                            release.release_image_manifest(
+                                run, "static-server", "v1.2.3", "Owner", REPO, directory
+                            )
+                    self.assertEqual(len(run.commands), 1)
 
     def test_another_signature_error_stops_the_run(self) -> None:
         run = Recorder(fail={"cosign verify": "the transparency log is down"})
@@ -431,7 +479,7 @@ class Chart(unittest.TestCase):
 
     def test_a_new_chart_is_pushed_and_signed(self) -> None:
         run = Recorder(
-            fail={"helm pull": "not found", "cosign verify": "no signatures found"},
+            fail={"helm pull": NO_CHART, "cosign verify": "no signatures found"},
             answers={"helm push": f"Digest: {DIGEST}"},
         )
         release.release_chart(
@@ -451,7 +499,7 @@ class Chart(unittest.TestCase):
 
     def test_a_failed_first_push_is_tried_again(self) -> None:
         pushes: list[int] = []
-        recorder = Recorder(fail={"helm pull": "not found", "cosign verify": "no signatures found"})
+        recorder = Recorder(fail={"helm pull": NO_CHART, "cosign verify": "no signatures found"})
 
         def run(command: Sequence[str], env: Mapping[str, str] | None, stdin: str | None) -> str:
             if list(command)[:2] == ["helm", "push"]:
@@ -480,7 +528,7 @@ class Chart(unittest.TestCase):
         self.assertEqual(pauses, [release.PUSH_PAUSE])
 
     def test_a_push_that_keeps_failing_stops_the_run(self) -> None:
-        run = Recorder(fail={"helm pull": "not found", "helm push": "unavailable"})
+        run = Recorder(fail={"helm pull": NO_CHART, "helm push": "unavailable"})
         pauses: list[float] = []
         with self.assertRaises(subprocess.CalledProcessError):
             release.release_chart(

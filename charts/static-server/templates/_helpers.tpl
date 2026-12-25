@@ -18,9 +18,10 @@
 {{- end }}
 {{- end }}
 
-{{/* The name of a component resource. Argument: dict "root" . "component" "landing" */}}
+{{/* The name of a component resource, at most 63 characters. Only the base is cut, so two components never get one name. Argument: dict "root" . "component" "landing" */}}
 {{- define "static-server.componentName" -}}
-{{- printf "%s-%s" (include "static-server.fullname" .root) .component | trunc 63 | trimSuffix "-" }}
+{{- $room := sub 62 (len .component) | int }}
+{{- printf "%s-%s" (include "static-server.fullname" .root | trunc $room | trimSuffix "-") .component }}
 {{- end }}
 
 {{- define "static-server.chart" -}}

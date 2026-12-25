@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: the names of the components stay apart and fit in 63 characters
+templates:
+  - deployment.yaml
+  - service.yaml
+  - service-metrics.yaml
+  - templates/tests/test-health.yaml
+tests:
+  - it: cuts only the base of a long release name
+    release:
+      name: a2345678901234567890123456789012345678901234567890123
+    set:
+      landing.metricsEnabled: true
+      docs.metricsEnabled: true
+    asserts:
+      - equal:
+          path: metadata.name
+          value: a2345678901234567890123456789012345678901234567890123-s-landing
+        documentIndex: 0
+        template: deployment.yaml
+      - equal:
+          path: metadata.name
+          value: a2345678901234567890123456789012345678901234567890123-stat-docs
+        documentIndex: 1
+        template: deployment.yaml
+      - equal:
+          path: metadata.name
+          value: a2345678901234567890123456789012345678901234567890123-s-landing
+        documentIndex: 0
+        template: service.yaml
+      - equal:
+          path: metadata.name
+          value: a2345678901234567890123456789012345678901234567-landing-metrics
+        documentIndex: 0
+        template: service-metrics.yaml
+      - equal:
+          path: metadata.name
+          value: a2345678901234567890123456789012345678901234567890-docs-metrics
+        documentIndex: 1
+        template: service-metrics.yaml
+      - equal:
+          path: metadata.name
+          value: a2345678901234567890123456789012345678901234567890-test-landing
+        documentIndex: 0
+        template: templates/tests/test-health.yaml
+
+  - it: keeps a name of exactly 63 characters
+    set:
+      fullnameOverride: a234567890123456789012345678901234567890123456789012345
+    asserts:
+      - equal:
+          path: metadata.name
+          value: a234567890123456789012345678901234567890123456789012345-landing
+        documentIndex: 0
+        template: deployment.yaml
+
+  - it: leaves no double hyphen where the base is cut
+    set:
+      fullnameOverride: a23456789012345678901234567890123456789012345678901234-678
+    asserts:
+      - equal:
+          path: metadata.name
+          value: a23456789012345678901234567890123456789012345678901234-landing
+        documentIndex: 0
+        template: deployment.yaml

@@ -77,6 +77,10 @@ spec:
       secret:
         secretName: {{ $values.tlsSecretName }}
         defaultMode: 0440
+        # curl needs only the certificate. The private key stays out of the test pod.
+        items:
+          - key: tls.crt
+            path: tls.crt
   {{- end }}
 {{- end }}
 {{- end }}
