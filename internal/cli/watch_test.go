@@ -102,6 +102,74 @@ func TestWatchReadsTheSiteAgainAndKeepsTheLastGoodState(t *testing.T) {
 	}
 }
 
+// retry repeats a change of the directory for a few seconds: on Windows a look can hold it.
+func retry(t *testing.T, change func() error) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		err := change()
+		if err == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A build tool may delete the output folder and create it again.
+func TestWatchFollowsADirectoryThatIsReplaced(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "public")
+	index := filepath.Join(dir, "index.html")
+	write := func(content string) {
+		t.Helper()
+		retry(t, func() error { return os.WriteFile(index, []byte(content), 0o600) })
+	}
+	create := func(content string) {
+		t.Helper()
+		retry(t, func() error { return os.MkdirAll(dir, 0o750) })
+		write(content)
+	}
+	remove := func() {
+		t.Helper()
+		retry(t, func() error { return os.RemoveAll(dir) })
+	}
+	create("<p>zero</p>")
+	r, addrs := serveOnFree(t, 1, func(addrs []string) *running {
+		return start(t, nil, "serve", "--watch", "--listen", addrs[0], dir)
+	})
+	base := "http://" + addrs[0]
+	// A change that is served shows that the watch is looking.
+	eventually(t, base+"/", "<p>zero</p>")
+	write("<p>one</p>")
+	eventually(t, base+"/", "<p>one</p>")
+
+	remove()
+	create("<p>two</p>")
+	eventually(t, base+"/", "<p>two</p>")
+	write("<p>two, changed</p>")
+	eventually(t, base+"/", "<p>two, changed</p>")
+
+	const failed = "open the site directory"
+	before := strings.Count(r.stdout.String(), failed)
+	remove()
+	deadline := time.Now().Add(20 * time.Second)
+	for strings.Count(r.stdout.String(), failed) == before {
+		if time.Now().After(deadline) {
+			t.Fatalf("the log has no line about the missing directory:\n%s", r.stdout.String())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if code, body := status(t, base+"/"); code != http.StatusOK || body != "<p>two, changed</p>" {
+		t.Fatalf("GET / without the directory = %d %q, want the last page", code, body)
+	}
+
+	create("<p>three</p>")
+	eventually(t, base+"/", "<p>three</p>")
+}
+
 func TestWatchIsRefusedOffTheLoopback(t *testing.T) {
 	t.Parallel()
 	dir := folder(t, map[string]string{"index.html": "<p>one</p>"})
