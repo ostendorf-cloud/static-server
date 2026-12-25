@@ -4,7 +4,9 @@ package serve_test
 
 import (
 	"bufio"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"log/slog"
@@ -15,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/ostendorf-cloud/static-server/internal/manifest"
@@ -225,6 +228,44 @@ func TestInlineCodeGetsItsHashAndNothingElse(t *testing.T) {
 	other := get(t, h, "/guide/").Header().Get("Content-Security-Policy")
 	if !strings.Contains(home, "script-src 'self' 'sha256-") || strings.Contains(other, "script-src 'self' 'sha256-") {
 		t.Errorf("hashes: home %q, guide %q", home, other)
+	}
+}
+
+func TestEveryDocumentAllowsTheStylesOfTheSite(t *testing.T) {
+	t.Parallel()
+	files := siteFiles()
+	files["guide/index.html"] = &fstest.MapFile{Data: []byte("<style>guide{}</style>")}
+	files[".drafts/index.html"] = &fstest.MapFile{Data: []byte("<style>draft{}</style>")}
+	h := build(t, files, "", nil)
+	source := func(style string) string {
+		sum := sha256.Sum256([]byte(style))
+		return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	}
+	for _, target := range []string{"/", "/guide/", "/missing", "/.drafts/", "/assets/app.abc123.js"} {
+		policy := get(t, h, target).Header().Get("Content-Security-Policy")
+		if strings.Contains(policy, source("draft{}")) {
+			t.Errorf("GET %s allows the style of a hidden page: %s", target, policy)
+		}
+		// The page 404.html is the body of /missing and of the hidden address.
+		if want := !strings.HasSuffix(target, ".js"); strings.Contains(policy, source("guide{}")) != want {
+			t.Errorf("GET %s: the style of /guide/ allowed %v, want %v: %s", target, !want, want, policy)
+		}
+	}
+}
+
+func TestANotModifiedPageGetsTheStylesOfTheSite(t *testing.T) {
+	t.Parallel()
+	files := siteFiles()
+	before := get(t, build(t, files, "", nil), "/")
+	files["guide/index.html"] = &fstest.MapFile{Data: []byte("<style>new{}</style>")}
+	after := do(t, build(t, files, "", nil), http.MethodGet, "/", map[string]string{"If-None-Match": before.Header().Get("ETag")})
+	if after.Code != http.StatusNotModified {
+		t.Fatalf("GET / = %d, want 304", after.Code)
+	}
+	sum := sha256.Sum256([]byte("new{}"))
+	want := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	if policy := after.Header().Get("Content-Security-Policy"); !strings.Contains(policy, want) {
+		t.Errorf("the 304 lacks the new style: %s", policy)
 	}
 }
 

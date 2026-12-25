@@ -5,6 +5,7 @@ package csp_test
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -95,7 +96,7 @@ func TestDocuments(t *testing.T) {
 		"app.js":         {Data: []byte("a()")},
 		"sub/x/index.js": {Data: []byte("a()")},
 	}
-	docs, err := csp.Documents(fsys, csp.Options{})
+	docs, err := csp.Documents(fsys, csp.Options{}, all)
 	if err != nil {
 		t.Fatalf("Documents: %v", err)
 	}
@@ -104,6 +105,91 @@ func TestDocuments(t *testing.T) {
 	}
 	if docs["index.html"].ETag == docs["sub/page.HTML"].ETag {
 		t.Error("two documents share an ETag")
+	}
+}
+
+// all serves every file.
+func all(string) bool { return true }
+
+func TestDocumentsAllowTheStylesOfTheWholeSite(t *testing.T) {
+	t.Parallel()
+	fsys := fstest.MapFS{
+		"a.html":         {Data: []byte("<style>a{}</style><style>both{}</style><script>a()</script>")},
+		"b.html":         {Data: []byte("<style>b{}</style><style>both{}</style>")},
+		"plain.html":     {Data: []byte("<p>x</p>")},
+		"private/c.html": {Data: []byte("<style>private{}</style>")},
+	}
+	docs, err := csp.Documents(fsys, csp.Options{}, func(name string) bool { return name != "private/c.html" })
+	if err != nil {
+		t.Fatalf("Documents: %v", err)
+	}
+	// Each style once, in the order of the file names, and none of a file that is not served.
+	site := []string{hash("a{}"), hash("both{}"), hash("b{}")}
+	for name, want := range map[string]csp.Hashes{
+		"a.html":     {Scripts: []string{hash("a()")}, Styles: site},
+		"b.html":     {Styles: site},
+		"plain.html": {Styles: site},
+		// A file that is not served keeps its own policy.
+		"private/c.html": {Styles: []string{hash("private{}")}},
+	} {
+		if got := docs[name]; got.CSP != csp.Policy(csp.Options{}, want) || got.OwnStylesOnly {
+			t.Errorf("%s: own styles only %v, policy %s", name, got.OwnStylesOnly, got.CSP)
+		}
+	}
+}
+
+func TestDocumentsWithoutInlineStylesKeepTheirPolicy(t *testing.T) {
+	t.Parallel()
+	fsys := fstest.MapFS{
+		"a.html": {Data: []byte("<script>a()</script>")},
+		"b.html": {Data: []byte("<p>x</p>")},
+	}
+	docs, err := csp.Documents(fsys, csp.Options{}, all)
+	if err != nil {
+		t.Fatalf("Documents: %v", err)
+	}
+	for name, want := range map[string]csp.Hashes{"a.html": {Scripts: []string{hash("a()")}}, "b.html": {}} {
+		if got := docs[name].CSP; got != csp.Policy(csp.Options{}, want) {
+			t.Errorf("%s: policy %s", name, got)
+		}
+	}
+}
+
+func TestDocumentsKeepTheirOwnStylesAboveTheLimit(t *testing.T) {
+	t.Parallel()
+	// One source costs its own length and a space.
+	fits := (csp.MaxPolicy - len(csp.Policy(csp.Options{}, csp.Hashes{}))) / len(" "+hash(""))
+	for _, styles := range []int{fits, fits + 1} {
+		fsys := fstest.MapFS{"plain.html": {Data: []byte("<p>x</p>")}}
+		for i := range styles {
+			fsys[fmt.Sprintf("page%04d.html", i)] = &fstest.MapFile{Data: fmt.Appendf(nil, "<style>p%d{}</style>", i)}
+		}
+		docs, err := csp.Documents(fsys, csp.Options{}, all)
+		if err != nil {
+			t.Fatalf("Documents: %v", err)
+		}
+		above := styles > fits
+		for name, doc := range docs {
+			var want []string
+			switch {
+			case !above:
+				for i := range styles {
+					want = append(want, hash(fmt.Sprintf("p%d{}", i)))
+				}
+			case name != "plain.html":
+				var i int
+				if _, err := fmt.Sscanf(name, "page%d.html", &i); err != nil {
+					t.Fatal(err)
+				}
+				want = []string{hash(fmt.Sprintf("p%d{}", i))}
+			}
+			if doc.CSP != csp.Policy(csp.Options{}, csp.Hashes{Styles: want}) || doc.OwnStylesOnly != above {
+				t.Fatalf("%d styles, %s: own styles only %v, policy %s", styles, name, doc.OwnStylesOnly, doc.CSP)
+			}
+			if len(doc.CSP) > csp.MaxPolicy {
+				t.Fatalf("%d styles, %s: the policy has %d bytes", styles, name, len(doc.CSP))
+			}
+		}
 	}
 }
 
