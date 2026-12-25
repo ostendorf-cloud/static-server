@@ -5,6 +5,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ostendorf-cloud/static-server/internal/cli"
+	"github.com/ostendorf-cloud/static-server/internal/csp"
 	"github.com/ostendorf-cloud/static-server/internal/token"
 )
 
@@ -81,6 +83,26 @@ func TestHelpPrintsTheUsageOnStandardOutput(t *testing.T) {
 		if code, out, errOut := run(t.Context(), t, nil, arg); code != 0 || !strings.HasPrefix(out, "usage: static-server") || errOut != "" {
 			t.Errorf("%s = %d %q %q, want 0 and the usage on standard output", arg, code, out, errOut)
 		}
+	}
+}
+
+func TestCheckWarnsWhenTheStylesDoNotFit(t *testing.T) {
+	t.Parallel()
+	for name, styles := range map[string]int{"a small site": 2, "a site above the limit": csp.MaxPolicy / 50} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{"index.html": "<p>x</p>"}
+			for i := range styles {
+				files[fmt.Sprintf("page%d.html", i)] = fmt.Sprintf("<style>p%d{}</style>", i)
+			}
+			code, out, errOut := run(t.Context(), t, site(t, "", files), "check")
+			if code != 0 || !strings.HasPrefix(out, "ok:") {
+				t.Fatalf("check = %d %q %q", code, out, errOut)
+			}
+			if got, want := strings.Contains(errOut, "do not fit into the policy"), styles > 2; got != want {
+				t.Errorf("warning %v, want %v: %q", got, want, errOut)
+			}
+		})
 	}
 }
 

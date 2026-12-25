@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/ostendorf-cloud/static-server/internal/activation"
+	"github.com/ostendorf-cloud/static-server/internal/csp"
 	"github.com/ostendorf-cloud/static-server/internal/flags"
 	"github.com/ostendorf-cloud/static-server/internal/health"
 	"github.com/ostendorf-cloud/static-server/internal/manifest"
@@ -319,6 +320,16 @@ func checkTLS(ctx context.Context, s settings.Settings, logger *slog.Logger) err
 	return err
 }
 
+// warnOwnStylesOnly logs a warning when the policy of a document cannot hold the inline styles of
+// the whole site.
+func warnOwnStylesOnly(ctx context.Context, app *serve.App, logger *slog.Logger) {
+	if documents := app.Summary().OwnStylesOnly; documents > 0 {
+		logger.WarnContext(ctx, "the inline styles of the whole site do not fit into the policy of some documents: "+
+			"a browser may block styles after a navigation without a reload",
+			"documents", documents, "limit_bytes", csp.MaxPolicy)
+	}
+}
+
 // check validates the manifest, the settings and every file without serving. A
 // required variable that is not set gets a sample value, because the check runs
 // while an image is built. A TLS file that does not exist is only logged.
@@ -349,6 +360,7 @@ func check(ctx context.Context, in input, out io.Writer, logger *slog.Logger, de
 	if err := checkTLS(ctx, s, logger); err != nil {
 		return err
 	}
+	warnOwnStylesOnly(ctx, app, logger)
 	sum := app.Summary()
 	_, _ = fmt.Fprintf(out, "ok: mode %s, %d HTML documents, %d files with placeholders\n", mode(s), sum.Documents, sum.Substituted)
 	return nil
@@ -375,6 +387,7 @@ func serveSite(ctx context.Context, in input, p Process) error {
 		return err
 	}
 	defer closeRoot()
+	warnOwnStylesOnly(ctx, app, logger)
 
 	var m *metrics.Metrics
 	if s.MetricsAddr != "" {

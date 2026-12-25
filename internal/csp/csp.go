@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package csp builds the Content-Security-Policy of every HTML document. The
-// policy of a document holds the SHA-256 hash of each inline script and inline
-// style it carries, so it never needs unsafe-inline or unsafe-eval.
+// policy of a document holds the SHA-256 hash of each inline script it carries
+// and of each inline style of the whole site, so it never needs unsafe-inline or
+// unsafe-eval. A style attribute counts only for its own document.
 package csp
 
 import (
@@ -20,6 +21,10 @@ import (
 
 	"golang.org/x/net/html"
 )
+
+// MaxPolicy is the length in bytes that a policy may reach with the inline
+// styles of other documents. A policy that its own document makes longer is not cut.
+const MaxPolicy = 8 << 10
 
 // Options is what the manifest adds to the base policy.
 type Options struct {
@@ -45,6 +50,9 @@ type Hashes struct {
 type Document struct {
 	CSP  string
 	ETag string
+	// OwnStylesOnly says that the inline styles of the whole site do not fit into
+	// MaxPolicy, so the policy allows only the styles of this document.
+	OwnStylesOnly bool
 }
 
 // hashSource returns the CSP source of the SHA-256 hash of body.
@@ -204,9 +212,18 @@ func websocketOrigin(origin string) string {
 }
 
 // Documents parses every regular HTML file below the root and returns the policy and
-// the content hash of each, keyed by its name in the file system.
-func Documents(fsys fs.FS, o Options) (map[string]Document, error) {
+// the content hash of each, keyed by its name in the file system. A browser that
+// follows a link without a reload adds the styles of the next page under the policy
+// of the first one. So the policy of a served document also allows the inline styles
+// of all other served documents, when served reports their names and the policy
+// stays within MaxPolicy. Scripts and style attributes count only for their own
+// document.
+func Documents(fsys fs.FS, o Options, served func(name string) bool) (map[string]Document, error) {
 	out := map[string]Document{}
+	hashes := map[string]Hashes{}
+	// The walk is in the order of the names, so the order of the styles is stable.
+	var siteStyles []string
+	seen := map[string]bool{}
 	err := fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -220,16 +237,42 @@ func Documents(fsys fs.FS, o Options) (map[string]Document, error) {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", name, err)
 		}
-		hashes, err := HashInline(bytes.NewReader(data), o.StyleAttributes)
+		h, err := HashInline(bytes.NewReader(data), o.StyleAttributes)
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
+		hashes[name] = h
 		sum := sha256.Sum256(data)
-		out[name] = Document{CSP: Policy(o, hashes), ETag: hex.EncodeToString(sum[:12])}
+		out[name] = Document{ETag: hex.EncodeToString(sum[:12])}
+		if !served(name) {
+			return nil
+		}
+		for _, style := range h.Styles {
+			if !seen[style] {
+				seen[style] = true
+				siteStyles = append(siteStyles, style)
+			}
+		}
 		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("scan the site files: %w", err)
+	}
+	// Every source has the same length, and a space goes before it.
+	sourceLen := len(" " + hashSource(nil))
+	for name, h := range hashes {
+		doc := out[name]
+		doc.CSP = Policy(o, h)
+		if others := len(siteStyles) - len(h.Styles); served(name) && others > 0 {
+			// The length is known without building the policy, which could be very long.
+			if len(doc.CSP)+others*sourceLen <= MaxPolicy {
+				h.Styles = siteStyles
+				doc.CSP = Policy(o, h)
+			} else {
+				doc.OwnStylesOnly = true
+			}
+		}
+		out[name] = doc
 	}
 	return out, nil
 }

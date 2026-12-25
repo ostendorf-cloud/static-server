@@ -99,6 +99,8 @@ type App struct {
 type Summary struct {
 	Documents   int
 	Substituted int
+	// OwnStylesOnly counts the documents whose policy cannot hold the inline styles of the whole site.
+	OwnStylesOnly int
 }
 
 // NewApp reads the files below fsys once. It writes the settings into the
@@ -122,7 +124,7 @@ func NewApp(fsys fs.FS, s settings.Settings) (*App, error) {
 	options := csp.Options{
 		Connect: s.CSP.Connect, Img: s.CSP.Img, WASM: s.CSP.WASM, StyleAttributes: s.CSP.StyleAttributes,
 	}
-	docs, err := csp.Documents(over, options)
+	docs, err := csp.Documents(over, options, func(name string) bool { return v.targets[name] })
 	if err != nil {
 		return nil, fmt.Errorf("prepare the files: %w", err)
 	}
@@ -200,7 +202,13 @@ func hashFile(fsys fs.FS, name string) (string, error) {
 
 // Summary reports what the app holds.
 func (a *App) Summary() Summary {
-	return Summary{Documents: len(a.documents), Substituted: a.overlay.Count()}
+	sum := Summary{Documents: len(a.documents), Substituted: a.overlay.Count()}
+	for _, doc := range a.documents {
+		if doc.OwnStylesOnly {
+			sum.OwnStylesOnly++
+		}
+	}
+	return sum
 }
 
 // BaseCSP is the policy of every answer that is not an HTML document.
