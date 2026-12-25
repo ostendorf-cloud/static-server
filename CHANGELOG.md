@@ -1,5 +1,27 @@
 # Changelog
 
+## [v0.3.0](https://github.com/ostendorf-cloud/static-server/compare/v0.2.0...v0.3.0) (2026-12-25)
+
+### Features
+
+- **skill:** cover placeholders and the public address ([#49](https://github.com/ostendorf-cloud/static-server/pull/49))
+- **release:** build the images per platform on native runners ([#47](https://github.com/ostendorf-cloud/static-server/pull/47))
+- add the skill static-server, installable as a plugin ([#45](https://github.com/ostendorf-cloud/static-server/pull/45))
+- **cache:** add cache.no_store prefixes and serve .vcf as text/vcard ([#44](https://github.com/ostendorf-cloud/static-server/pull/44))
+- **chart:** install the chart into k3s and probe the NetworkPolicy ([#40](https://github.com/ostendorf-cloud/static-server/pull/40))
+
+### Bug Fixes
+
+- **csp:** skip links when reading the HTML documents ([#58](https://github.com/ostendorf-cloud/static-server/pull/58))
+- **ci:** stop when the signature check cannot check the commits ([#57](https://github.com/ostendorf-cloud/static-server/pull/57))
+- **serve:** match validators, lengths and headers to the bytes sent ([#56](https://github.com/ostendorf-cloud/static-server/pull/56))
+- read links, limits and TLS as documented, follow a replaced site ([#55](https://github.com/ostendorf-cloud/static-server/pull/55))
+- keep tests, release script and chart names from doing harm ([#54](https://github.com/ostendorf-cloud/static-server/pull/54))
+- **watch:** give the watcher its own copy of the settings ([#53](https://github.com/ostendorf-cloud/static-server/pull/53))
+- **landing:** hydrate without an error when an address is empty ([#51](https://github.com/ostendorf-cloud/static-server/pull/51))
+- **release:** retry the first chart push and name the archive contents ([#43](https://github.com/ostendorf-cloud/static-server/pull/43))
+- **watch:** pick up a change made before the first look ([#41](https://github.com/ostendorf-cloud/static-server/pull/41))
+
 ## [v0.2.0](https://github.com/ostendorf-cloud/static-server/compare/v0.1.1...v0.2.0) (2026-12-19)
 
 ### Features
