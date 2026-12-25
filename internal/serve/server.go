@@ -72,6 +72,9 @@ type Options struct {
 	// Stopping is closed when the shutdown began. From then on the health endpoint answers 503,
 	// so a load balancer that still holds a connection takes the server out. Nil never stops.
 	Stopping <-chan struct{}
+	// Limiter bounds the running requests of one client behind a trusted proxy. Its refusal is
+	// an answer like any other, with the security headers, a log line and a metric. Nil for none.
+	Limiter *Limiter
 }
 
 // OptionsOf takes the options of the handler from the settings.
@@ -83,7 +86,7 @@ func OptionsOf(s settings.Settings) Options {
 }
 
 // Handler is the whole server: request ID and log line, security headers,
-// method check, health endpoint and the app.
+// limit of a proxy client, method check, health endpoint and the app.
 func Handler(app *App, o Options, logger *slog.Logger, m *metrics.Metrics) http.Handler {
 	base := o.BasePath
 	var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -121,6 +124,9 @@ func Handler(app *App, o Options, logger *slog.Logger, m *metrics.Metrics) http.
 		app.ServeHTTP(w, r)
 	})
 	h = methodMiddleware(h)
+	if o.Limiter != nil {
+		h = o.Limiter.Requests(h)
+	}
 	h = securityHeaders(h, app.BaseCSP(), o)
 	return observe(h, logger, m, app.ConfigPath(), o)
 }
