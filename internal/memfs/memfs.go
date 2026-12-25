@@ -147,7 +147,8 @@ func readRegular(fsys fs.FS, name string, maxBytes, used int64) (data []byte, re
 	if info.Size() > left {
 		return nil, false, tooLarge
 	}
-	data = make([]byte, 0, info.Size())
+	// The last read of a buffer wants room of bytes.MinRead, else the buffer grows to twice its size.
+	data = make([]byte, 0, info.Size()+bytes.MinRead)
 	buffer := bytes.NewBuffer(data)
 	if _, err := io.Copy(buffer, io.LimitReader(f, left+1)); err != nil {
 		return nil, false, err
