@@ -13,10 +13,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -88,6 +90,9 @@ type App struct {
 	configETag string
 	baseCSP    string
 	documents  map[string]csp.Document
+	// etags maps the real name of every file that may be served, precompressed copies included,
+	// to the tag of its bytes, without quotes.
+	etags map[string]string
 }
 
 // Summary says what NewApp found, for the log and for `check`.
@@ -137,6 +142,9 @@ func NewApp(fsys fs.FS, s settings.Settings) (*App, error) {
 	if err := app.verifyCompanions(); err != nil {
 		return nil, fmt.Errorf("prepare the files: %w", err)
 	}
+	if err := app.hashFiles(); err != nil {
+		return nil, fmt.Errorf("prepare the files: %w", err)
+	}
 	if s.RuntimeConfigPath != "" {
 		body, err := json.Marshal(s.RuntimeConfig)
 		if err != nil {
@@ -148,6 +156,46 @@ func NewApp(fsys fs.FS, s settings.Settings) (*App, error) {
 		app.configETag = `"` + hex.EncodeToString(sum[:8]) + `"`
 	}
 	return app, nil
+}
+
+// hashFiles computes the tag of every file that may be served. The tag of a document and of a
+// file that the settings changed is known already. Every other file is read once, so a tag
+// changes with the bytes, also when the time and the size of a file stay.
+func (a *App) hashFiles() error {
+	a.etags = make(map[string]string, len(a.view.targets))
+	for _, name := range slices.Sorted(maps.Keys(a.view.targets)) {
+		if a.isStaleCompanion(name) {
+			continue
+		}
+		if doc, ok := a.documents[name]; ok {
+			a.etags[name] = doc.ETag
+			continue
+		}
+		if changed, ok := a.overlay.Changed(name); ok {
+			a.etags[name] = changed.ETag
+			continue
+		}
+		etag, err := hashFile(a.fsys, name)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", name, err)
+		}
+		a.etags[name] = etag
+	}
+	return nil
+}
+
+// hashFile hashes a file through its reader, so a file in memory is not copied.
+func hashFile(fsys fs.FS, name string) (string, error) {
+	f, err := fsys.Open(name)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)[:12]), nil
 }
 
 // Summary reports what the app holds.
@@ -402,8 +450,8 @@ func (a *App) serveFile(w http.ResponseWriter, r *http.Request, name string) err
 	if written && changed.Gzip != nil && compressible[ext] && acceptsCoding(accept, "gzip") {
 		// The server compressed the file when it started.
 		h.Set(headerEncoding, "gzip")
-		h.Set("ETag", `"`+changed.ETag+`-gzip"`)
-		http.ServeContent(w, r, name, documentTime(isDocument, changed.ModTime), bytes.NewReader(changed.Gzip))
+		h.Set("ETag", `"`+changed.GzipETag+`-gzip"`)
+		serveContent(w, r, name, a.lastModified(name, changed.ModTime), bytes.NewReader(changed.Gzip))
 		return nil
 	}
 	for _, enc := range companions {
@@ -411,7 +459,7 @@ func (a *App) serveFile(w http.ResponseWriter, r *http.Request, name string) err
 		if written || !compressible[ext] || !acceptsCoding(accept, enc.coding) {
 			continue
 		}
-		served, err := a.serveEncoded(w, r, name, name+enc.suffix, enc.coding, isDocument)
+		served, err := a.serveEncoded(w, r, name, name+enc.suffix, enc.coding)
 		if err != nil || served {
 			return err
 		}
@@ -429,13 +477,18 @@ func (a *App) serveFile(w http.ResponseWriter, r *http.Request, name string) err
 	if !info.Mode().IsRegular() {
 		return fs.ErrNotExist
 	}
-	h.Set("ETag", a.fileETag(name, info, ""))
-	// The content hash is the validator of a document, not its mtime.
-	return serveReader(w, r, name, documentTime(isDocument, info.ModTime()), f)
+	h.Set("ETag", `"`+a.etags[name]+`"`)
+	return serveReader(w, r, name, a.lastModified(name, info.ModTime()), f)
 }
 
-func documentTime(isDocument bool, t time.Time) time.Time {
-	if isDocument {
+// lastModified is the time of a file for Last-Modified, or zero for none. The time of the build
+// says nothing about a file that the server changed, and the policy of a document can change
+// without its file, so only the content hash validates both.
+func (a *App) lastModified(name string, t time.Time) time.Time {
+	if _, isDocument := a.documents[name]; isDocument {
+		return time.Time{}
+	}
+	if _, changed := a.overlay.Changed(name); changed {
 		return time.Time{}
 	}
 	return t
@@ -443,7 +496,7 @@ func documentTime(isDocument bool, t time.Time) time.Time {
 
 // serveEncoded serves a file the build compressed ahead of time. It reports
 // false when no such file exists.
-func (a *App) serveEncoded(w http.ResponseWriter, r *http.Request, name, encodedName, coding string, isDocument bool) (bool, error) {
+func (a *App) serveEncoded(w http.ResponseWriter, r *http.Request, name, encodedName, coding string) (bool, error) {
 	// The copy is a file that the view may serve, so every rule of the view holds for it too.
 	if !a.view.targets[encodedName] {
 		return false, nil
@@ -461,34 +514,59 @@ func (a *App) serveEncoded(w http.ResponseWriter, r *http.Request, name, encoded
 		return false, nil //nolint:nilerr // A broken companion file falls back to the plain file.
 	}
 	w.Header().Set(headerEncoding, coding)
-	w.Header().Set("ETag", a.fileETag(name, info, "-"+coding))
-	return true, serveReader(w, r, name, documentTime(isDocument, info.ModTime()), f)
+	w.Header().Set("ETag", `"`+a.etags[encodedName]+"-"+coding+`"`)
+	return true, serveReader(w, r, name, a.lastModified(name, info.ModTime()), f)
 }
 
 func serveReader(w http.ResponseWriter, r *http.Request, name string, modTime time.Time, f fs.File) error {
 	if rs, ok := f.(io.ReadSeeker); ok {
-		http.ServeContent(w, r, name, modTime, rs)
+		serveContent(w, r, name, modTime, rs)
 		return nil
 	}
 	data, err := io.ReadAll(f)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", name, err)
 	}
-	http.ServeContent(w, r, name, modTime, bytes.NewReader(data))
+	serveContent(w, r, name, modTime, bytes.NewReader(data))
 	return nil
 }
 
-// fileETag is the validator of a file. A document gets the hash of its
-// bytes, any other file its mtime and size.
-func (a *App) fileETag(name string, info fs.FileInfo, suffix string) string {
-	if doc, ok := a.documents[name]; ok {
-		return `"` + doc.ETag + suffix + `"`
+// serveContent is http.ServeContent for the content of a file. For an answer with
+// Content-Encoding it does two more things. Several ranges get the whole file, because the parts
+// of a multipart answer cannot carry the coding of the answer. And the whole file has its
+// Content-Length, which sets the time the answer may take.
+func serveContent(w http.ResponseWriter, r *http.Request, name string, modTime time.Time, content io.ReadSeeker) {
+	if w.Header().Get(headerEncoding) != "" {
+		if strings.Contains(r.Header.Get("Range"), ",") {
+			r = r.Clone(r.Context())
+			r.Header.Del("Range")
+		}
+		// A size that cannot be found is left to ServeContent, which seeks the same way.
+		size, err := content.Seek(0, io.SeekEnd)
+		if _, back := content.Seek(0, io.SeekStart); err == nil && back == nil {
+			w = &lengthWriter{ResponseWriter: w, size: size}
+		}
 	}
-	if f, ok := a.overlay.Changed(name); ok {
-		return `"` + f.ETag + suffix + `"`
-	}
-	return fmt.Sprintf(`"%x-%x%s"`, info.ModTime().UnixNano(), info.Size(), suffix)
+	http.ServeContent(w, r, name, modTime, content)
 }
+
+// lengthWriter sets Content-Length on an answer with the whole file, which ServeContent leaves
+// out when Content-Encoding is set. It waits for the status: an answer without a body, such as a
+// 412, must not have the length of the file.
+type lengthWriter struct {
+	http.ResponseWriter
+	size int64
+}
+
+func (l *lengthWriter) WriteHeader(status int) {
+	if status == http.StatusOK && l.Header().Get("Content-Length") == "" {
+		l.Header().Set("Content-Length", strconv.FormatInt(l.size, 10))
+	}
+	l.ResponseWriter.WriteHeader(status)
+}
+
+// Unwrap lets http.ResponseController reach the real writer.
+func (l *lengthWriter) Unwrap() http.ResponseWriter { return l.ResponseWriter }
 
 // acceptsCoding reports whether an Accept-Encoding header allows a coding.
 func acceptsCoding(header, coding string) bool {

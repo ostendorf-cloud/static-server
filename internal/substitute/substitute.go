@@ -75,6 +75,8 @@ type File struct {
 	Gzip    []byte
 	ModTime time.Time
 	ETag    string
+	// GzipETag is the hash of Gzip, "" without one.
+	GzipETag string
 }
 
 // Overlay is a file system with some files replaced by their substituted form.
@@ -188,16 +190,23 @@ func Apply(fsys fs.FS, o Options) (*Overlay, error) {
 			return fmt.Errorf("%s: the placeholder %q is left after substitution: the build wrote a placeholder that the manifest does not declare", name, left)
 		}
 		changed = token.Unescape(changed)
-		sum := sha256.Sum256(changed)
-		out.files[name] = &File{
-			Data: changed, Gzip: compress(changed), ModTime: fi.ModTime(), ETag: hex.EncodeToString(sum[:12]),
+		file := &File{Data: changed, Gzip: compress(changed), ModTime: fi.ModTime(), ETag: hash(changed)}
+		if file.Gzip != nil {
+			file.GzipETag = hash(file.Gzip)
 		}
+		out.files[name] = file
 		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("write the settings into the files: %w", err)
 	}
 	return out, nil
+}
+
+// hash is the validator of the bytes of a file.
+func hash(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:12])
 }
 
 func extensionList() string {
