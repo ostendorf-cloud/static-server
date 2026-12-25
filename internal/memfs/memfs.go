@@ -162,45 +162,43 @@ func notExist(op, name string) error {
 	return &fs.PathError{Op: op, Path: name, Err: fs.ErrNotExist}
 }
 
-// lookup finds the node of a name without following a link at its end.
-func (m *FS) lookup(op, name string) (*node, error) {
+// find finds the node of a name. It follows every link on the way, and with last also one at the
+// end. A link is followed only inside the tree.
+func (m *FS) find(op, name string, last bool) (*node, error) {
 	if !fs.ValidPath(name) {
 		return nil, &fs.PathError{Op: op, Path: name, Err: fs.ErrInvalid}
 	}
-	n := m.nodes[name]
-	if n == nil {
-		return nil, notExist(op, name)
-	}
-	return n, nil
-}
-
-// resolve finds the node of a name and follows a link at its end. A link is followed only
-// inside the tree.
-func (m *FS) resolve(op, name string) (*node, error) {
-	n, err := m.lookup(op, name)
-	for links := 0; err == nil && n.mode&fs.ModeSymlink != 0; links++ {
+	n, pending, links := m.nodes["."], strings.Split(name, "/"), 0
+	for len(pending) > 0 {
+		next := m.nodes[path.Join(n.name, pending[0])]
+		if next == nil {
+			return nil, notExist(op, name)
+		}
+		pending = pending[1:]
+		if next.mode&fs.ModeSymlink == 0 || (len(pending) == 0 && !last) {
+			n = next
+			continue
+		}
 		// The target is kept as the system wrote it. Windows writes backslashes and drives.
-		target := string(n.data)
-		if links >= maxLinks || filepath.IsAbs(target) || filepath.VolumeName(target) != "" {
+		target := string(next.data)
+		if links++; links > maxLinks || filepath.IsAbs(target) || filepath.VolumeName(target) != "" {
 			return nil, notExist(op, name)
 		}
 		if target = filepath.ToSlash(target); path.IsAbs(target) {
 			return nil, notExist(op, name)
 		}
-		next := path.Join(path.Dir(n.name), target)
-		if !fs.ValidPath(next) {
+		target = path.Join(path.Dir(next.name), target)
+		if !fs.ValidPath(target) {
 			return nil, notExist(op, name)
 		}
-		if n, err = m.lookup(op, next); err != nil {
-			return nil, notExist(op, name)
-		}
+		n, pending = m.nodes["."], append(strings.Split(target, "/"), pending...)
 	}
-	return n, err
+	return n, nil
 }
 
 // Open opens a file or a directory. A link is followed inside the tree.
 func (m *FS) Open(name string) (fs.File, error) {
-	n, err := m.resolve("open", name)
+	n, err := m.find("open", name, true)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +210,7 @@ func (m *FS) Open(name string) (fs.File, error) {
 
 // ReadFile returns a copy of the content of a file.
 func (m *FS) ReadFile(name string) ([]byte, error) {
-	n, err := m.resolve("read", name)
+	n, err := m.find("read", name, true)
 	if err != nil {
 		return nil, err
 	}
@@ -223,14 +221,14 @@ func (m *FS) ReadFile(name string) ([]byte, error) {
 }
 
 // Stat describes a file and follows a link.
-func (m *FS) Stat(name string) (fs.FileInfo, error) { return m.resolve("stat", name) }
+func (m *FS) Stat(name string) (fs.FileInfo, error) { return m.find("stat", name, true) }
 
 // Lstat describes a file and does not follow a link.
-func (m *FS) Lstat(name string) (fs.FileInfo, error) { return m.lookup("lstat", name) }
+func (m *FS) Lstat(name string) (fs.FileInfo, error) { return m.find("lstat", name, false) }
 
 // ReadLink returns the target of a link.
 func (m *FS) ReadLink(name string) (string, error) {
-	n, err := m.lookup("readlink", name)
+	n, err := m.find("readlink", name, false)
 	if err != nil {
 		return "", err
 	}
@@ -242,7 +240,7 @@ func (m *FS) ReadLink(name string) (string, error) {
 
 // ReadDir lists a directory, sorted by name.
 func (m *FS) ReadDir(name string) ([]fs.DirEntry, error) {
-	n, err := m.resolve("readdir", name)
+	n, err := m.find("readdir", name, true)
 	if err != nil {
 		return nil, err
 	}

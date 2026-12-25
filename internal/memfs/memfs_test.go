@@ -41,7 +41,7 @@ func tree(t *testing.T) (dir string, links bool) {
 	for name, target := range map[string]string{
 		"alias.html": "index.html", "docs/up.html": "../index.html", "chain": "alias.html", "dirlink": "docs",
 		"out.txt": "../outside.txt", "abs.txt": filepath.Join(parent, "outside.txt"), "self": "self", "a": "b", "b": "a",
-		"gone": "nothing", "up": "..",
+		"gone": "nothing", "up": "..", "through": "dirlink/page.html",
 	} {
 		if err := os.Symlink(target, filepath.Join(dir, filepath.FromSlash(name))); err != nil {
 			links = false
@@ -109,6 +109,17 @@ func TestTheCopyKeepsWhatWasOnDisk(t *testing.T) {
 	if entries, err := fs.ReadDir(files, "dirlink"); err != nil || len(entries) != 3 {
 		t.Errorf("ReadDir through a link to a directory = %v, %v", entries, err)
 	}
+	// A link may lead through linked folders, and lie in one.
+	for name, want := range map[string]string{
+		"dirlink/page.html": "<p>page</p>", "through": "<p>page</p>", "dirlink/up.html": "<p>home</p>",
+	} {
+		if data, err := fs.ReadFile(files, name); err != nil || string(data) != want {
+			t.Errorf("ReadFile(%s) through a linked folder = %q, %v, want %q", name, data, err, want)
+		}
+	}
+	if info, err := fs.Lstat(files, "dirlink/up.html"); err != nil || info.Mode()&fs.ModeSymlink == 0 {
+		t.Errorf("Lstat(dirlink/up.html) = %v, %v, want a link", info, err)
+	}
 	// A link is kept as a link, and nothing outside the tree is read through one.
 	if info, err := fs.Lstat(files, "out.txt"); err != nil || info.Mode()&fs.ModeSymlink == 0 {
 		t.Errorf("Lstat(out.txt) = %v, %v, want a link", info, err)
@@ -116,7 +127,7 @@ func TestTheCopyKeepsWhatWasOnDisk(t *testing.T) {
 	if target, err := fs.ReadLink(files, "out.txt"); err != nil || filepath.ToSlash(target) != "../outside.txt" {
 		t.Errorf("ReadLink(out.txt) = %q, %v", target, err)
 	}
-	for _, name := range []string{"out.txt", "abs.txt", "self", "a", "b", "gone", "up", "up/outside.txt", "../outside.txt", "/etc/passwd"} {
+	for _, name := range []string{"out.txt", "abs.txt", "self", "a", "b", "gone", "up", "up/outside.txt", "self/x", "index.html/x", "alias.html/x", "../outside.txt", "/etc/passwd"} {
 		data, err := fs.ReadFile(files, name)
 		if err == nil || strings.Contains(string(data), "SECRET") {
 			t.Errorf("ReadFile(%s) = %q, %v, want an error", name, data, err)
