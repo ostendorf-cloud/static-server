@@ -203,7 +203,7 @@ func websocketOrigin(origin string) string {
 	return ""
 }
 
-// Documents parses every HTML file below the root and returns the policy and
+// Documents parses every regular HTML file below the root and returns the policy and
 // the content hash of each, keyed by its name in the file system.
 func Documents(fsys fs.FS, o Options) (map[string]Document, error) {
 	out := map[string]Document{}
@@ -211,7 +211,9 @@ func Documents(fsys fs.FS, o Options) (map[string]Document, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || !strings.EqualFold(path.Ext(name), ".html") {
+		// A link is not followed here: the server resolves links at start and looks up the policy
+		// under the name of the target.
+		if !d.Type().IsRegular() || !strings.EqualFold(path.Ext(name), ".html") {
 			return nil
 		}
 		data, err := fs.ReadFile(fsys, name)
