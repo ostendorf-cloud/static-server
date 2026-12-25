@@ -273,7 +273,7 @@ runtime_config: {path: /config.json, variables: [api_url, docs_url]}
 
 func TestNewAppRefusesWhatIsNotASite(t *testing.T) {
 	t.Parallel()
-	s, err := settings.Load(manifest.Manifest{Mode: "site"}, nil, settings.Options{})
+	s, err := settings.Load(manifest.Manifest{Mode: "site", Limits: manifest.DefaultLimits()}, nil, settings.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

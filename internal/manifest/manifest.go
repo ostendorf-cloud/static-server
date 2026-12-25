@@ -51,6 +51,19 @@ func (b *Bool) UnmarshalYAML(node *yaml.Node) error {
 	return nil
 }
 
+// Whole is a number that accepts only a YAML integer. A quoted "50", 50.0 and 1e1 are errors.
+type Whole int
+
+// UnmarshalYAML reads a strict whole number.
+func (w *Whole) UnmarshalYAML(node *yaml.Node) error {
+	var n int
+	if node.Kind != yaml.ScalarNode || node.Tag != "!!int" || node.Decode(&n) != nil {
+		return fmt.Errorf("line %d: must be a whole number", node.Line)
+	}
+	*w = Whole(n)
+	return nil
+}
+
 // Manifest is the content of the manifest file.
 type Manifest struct {
 	// Mode is site or spa. The default is site.
@@ -87,30 +100,32 @@ type HSTS struct {
 	IncludeSubdomains *Bool `yaml:"include_subdomains"`
 }
 
-// Limits bound what a client can hold.
+// Limits bound what a client can hold. A number is nil only when the manifest writes null for it:
+// the YAML library then sets the pointer to nil without a call of UnmarshalYAML. A key that is
+// missing keeps the default.
 type Limits struct {
 	// MaxConnections is the number of open connections. The default is 1000.
-	MaxConnections int `yaml:"max_connections"`
+	MaxConnections *Whole `yaml:"max_connections"`
 	// ResponseTimeoutFloor is the shortest time in seconds a response may take. The default is 30.
-	ResponseTimeoutFloor int `yaml:"response_timeout_floor"`
+	ResponseTimeoutFloor *Whole `yaml:"response_timeout_floor"`
 	// MinRate is the slowest rate in KiB per second that a response is given time for. The
 	// time of a response is its size divided by this rate, at least the floor. The default is 32.
-	MinRate int `yaml:"min_rate"`
+	MinRate *Whole `yaml:"min_rate"`
 	// MaxConnectionsPerClient is how many connections one client address may hold. The default is 100.
-	MaxConnectionsPerClient int `yaml:"max_connections_per_client"`
+	MaxConnectionsPerClient *Whole `yaml:"max_connections_per_client"`
 	// TrustedProxies lists addresses or networks of proxies in front of the server. A connection from
 	// one of them is exempt from the per-address limit, and a request through it is limited by the
 	// last entry of X-Forwarded-For. Without the list the header is never read.
 	TrustedProxies []string `yaml:"trusted_proxies"`
 	// MaxRequestsPerProxy is how many requests of a trusted proxy that sends no usable X-Forwarded-For
 	// run at once. The default is 1000.
-	MaxRequestsPerProxy int `yaml:"max_requests_per_proxy"`
+	MaxRequestsPerProxy *Whole `yaml:"max_requests_per_proxy"`
 	// SlowRate is the rate in KiB per second under which a response counts as slow. The default is 256.
-	SlowRate int `yaml:"slow_rate"`
+	SlowRate *Whole `yaml:"slow_rate"`
 	// SlowShare is the percent of the connection slots that slow responses may hold. The default is 50.
-	SlowShare int `yaml:"slow_share"`
+	SlowShare *Whole `yaml:"slow_share"`
 	// IdleTimeout is how long in seconds a keep-alive connection may wait for its next request. The default is 10.
-	IdleTimeout int `yaml:"idle_timeout"`
+	IdleTimeout *Whole `yaml:"idle_timeout"`
 }
 
 // The defaults of the limits.
@@ -124,6 +139,21 @@ const (
 	DefaultSlowRate       = 256
 	DefaultSlowShare      = 50
 )
+
+// DefaultLimits returns the limits of a manifest that names none.
+func DefaultLimits() Limits {
+	whole := func(n Whole) *Whole { return &n }
+	return Limits{
+		MaxConnections:          whole(DefaultMaxConnections),
+		ResponseTimeoutFloor:    whole(DefaultResponseFloor),
+		MinRate:                 whole(DefaultMinRate),
+		MaxConnectionsPerClient: whole(DefaultPerClient),
+		IdleTimeout:             whole(DefaultIdleTimeout),
+		MaxRequestsPerProxy:     whole(DefaultPerProxy),
+		SlowRate:                whole(DefaultSlowRate),
+		SlowShare:               whole(DefaultSlowShare),
+	}
+}
 
 // Variable declares one value an operator may set.
 type Variable struct {
@@ -213,7 +243,7 @@ func Parse(r io.Reader) (Manifest, error) {
 	if len(data) > MaxBytes {
 		return Manifest{}, fmt.Errorf("the manifest is larger than %d bytes", MaxBytes)
 	}
-	var m Manifest
+	m := Manifest{Limits: DefaultLimits()}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&m); err != nil && !errors.Is(err, io.EOF) {
@@ -359,34 +389,29 @@ func singleOrigin(v string) bool {
 
 func (m Manifest) validateLimits(fail func(string, ...any)) {
 	l := m.Limits
-	if l.MaxConnections != 0 && (l.MaxConnections < 1 || l.MaxConnections > 100000) {
-		fail("limits.max_connections: must be from 1 to 100000")
-	}
-	if l.ResponseTimeoutFloor != 0 && (l.ResponseTimeoutFloor < 5 || l.ResponseTimeoutFloor > 3600) {
-		fail("limits.response_timeout_floor: must be from 5 to 3600 seconds")
-	}
-	if l.MaxConnectionsPerClient != 0 && (l.MaxConnectionsPerClient < 1 || l.MaxConnectionsPerClient > 100000) {
-		fail("limits.max_connections_per_client: must be from 1 to 100000")
-	}
-	if l.MaxRequestsPerProxy != 0 && (l.MaxRequestsPerProxy < 1 || l.MaxRequestsPerProxy > 1000000) {
-		fail("limits.max_requests_per_proxy: must be from 1 to 1000000")
-	}
-	if l.SlowRate != 0 && (l.SlowRate < 1 || l.SlowRate > 1048576) {
-		fail("limits.slow_rate: must be from 1 to 1048576 KiB per second")
-	}
-	if l.SlowShare != 0 && (l.SlowShare < 1 || l.SlowShare > 100) {
-		fail("limits.slow_share: must be from 1 to 100 percent")
-	}
-	if l.IdleTimeout != 0 && (l.IdleTimeout < 1 || l.IdleTimeout > 600) {
-		fail("limits.idle_timeout: must be from 1 to 600 seconds")
+	for _, n := range []struct {
+		key      string
+		value    *Whole
+		min, max Whole
+		unit     string
+	}{
+		{"max_connections", l.MaxConnections, 1, 100000, ""},
+		{"response_timeout_floor", l.ResponseTimeoutFloor, 5, 3600, " seconds"},
+		{"max_connections_per_client", l.MaxConnectionsPerClient, 1, 100000, ""},
+		{"max_requests_per_proxy", l.MaxRequestsPerProxy, 1, 1000000, ""},
+		{"slow_rate", l.SlowRate, 1, 1048576, " KiB per second"},
+		{"slow_share", l.SlowShare, 1, 100, " percent"},
+		{"idle_timeout", l.IdleTimeout, 1, 600, " seconds"},
+		{"min_rate", l.MinRate, 1, 1048576, " KiB per second"},
+	} {
+		if n.value == nil || *n.value < n.min || *n.value > n.max {
+			fail("limits.%s: must be a whole number from %d to %d%s", n.key, n.min, n.max, n.unit)
+		}
 	}
 	for _, entry := range l.TrustedProxies {
 		if _, err := ParseTrusted(entry); err != nil {
 			fail("limits.trusted_proxies: %q is no IP address or network like 10.0.0.0/8", entry)
 		}
-	}
-	if l.MinRate != 0 && (l.MinRate < 1 || l.MinRate > 1048576) {
-		fail("limits.min_rate: must be from 1 to 1048576 KiB per second")
 	}
 }
 

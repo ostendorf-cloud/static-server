@@ -48,14 +48,6 @@ func siteHandler(ctx context.Context, in input, logger *slog.Logger, m *metrics.
 // that fails its check is not served: the handler keeps the last good state. The addresses, TLS
 // and the limits of the listeners are those of the start.
 func watchSite(ctx context.Context, in input, dir string, l *live, logger *slog.Logger, m *metrics.Metrics) {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		logger.ErrorContext(ctx, "watch", "error", err)
-		return
-	}
-	defer func() { _ = root.Close() }()
-	// The look opens files without waiting, so a pipe that appears in the directory cannot hold it.
-	files := rootfs.Of(root)
 	snapshot := func() (watch.State, error) {
 		// A manifest outside the directory is part of the state.
 		manifestState := "none"
@@ -64,7 +56,15 @@ func watchSite(ctx context.Context, in input, dir string, l *live, logger *slog.
 				manifestState = fmt.Sprintf("%d %d", info.Size(), info.ModTime().UnixNano())
 			}
 		}
-		return watch.Look(files, manifestState)
+		// Each look opens the directory by its path. A build tool may delete the folder and
+		// create it again, and an open folder would stay the deleted one.
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return watch.State{}, fmt.Errorf("open the site directory: %w", err)
+		}
+		defer func() { _ = root.Close() }()
+		// The look opens files without waiting, so a pipe that appears in the directory cannot hold it.
+		return watch.Look(rootfs.Of(root), manifestState)
 	}
 	reload := func() error {
 		handler, err := siteHandler(ctx, in, logger, m)
