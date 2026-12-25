@@ -391,6 +391,7 @@ func serveSite(ctx context.Context, in input, p Process) error {
 	options := serve.OptionsOf(s)
 	// The end of the context is the start of the shutdown.
 	options.Stopping = ctx.Done()
+	options.Limiter = limiter
 	handler := serve.Handler(app, options, logger, m)
 	if s.Watch {
 		// Watch mode serves through a handler that a reload can replace.
@@ -400,9 +401,9 @@ func serveSite(ctx context.Context, in input, p Process) error {
 		logger.WarnContext(ctx, "watch mode is on: the server reads the site again when its files change. It is for local development")
 		// The watcher gets its own copy of the settings: load writes into them, and Run reads them
 		// when the start fails.
-		go watchSite(ctx, input{env: maps.Clone(in.env), dir: in.dir}, s.Dir, replaceable, logger, m)
+		go watchSite(ctx, input{env: maps.Clone(in.env), dir: in.dir}, s.Dir, replaceable, limiter, logger, m)
 	}
-	site := serve.NewServer(s.ListenAddr, limiter.Requests(handler), logger)
+	site := serve.NewServer(s.ListenAddr, handler, logger)
 	site.IdleTimeout = s.IdleTimeout
 	services := []service{{name: activation.Site, server: site, limiter: limiter}}
 	reloader, err := loadTLS(s, logger)

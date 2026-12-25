@@ -29,7 +29,7 @@ func (l *live) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // siteHandler loads the settings and the files and returns the handler of the site.
-func siteHandler(ctx context.Context, in input, logger *slog.Logger, m *metrics.Metrics) (http.Handler, error) {
+func siteHandler(ctx context.Context, in input, limiter *serve.Limiter, logger *slog.Logger, m *metrics.Metrics) (http.Handler, error) {
 	s, err := load(in, settings.Options{})
 	if err != nil {
 		return nil, err
@@ -41,13 +41,15 @@ func siteHandler(ctx context.Context, in input, logger *slog.Logger, m *metrics.
 	}
 	options := serve.OptionsOf(s)
 	options.Stopping = ctx.Done()
+	options.Limiter = limiter
 	return serve.Handler(app, options, logger, m), nil
 }
 
 // watchSite reads the site again when its files or its manifest change, until ctx ends. A site
 // that fails its check is not served: the handler keeps the last good state. The addresses, TLS
-// and the limits of the listeners are those of the start.
-func watchSite(ctx context.Context, in input, dir string, l *live, logger *slog.Logger, m *metrics.Metrics) {
+// and the limits of the listeners are those of the start, and every reload uses the one limiter
+// of the start, so it keeps the count of the running requests.
+func watchSite(ctx context.Context, in input, dir string, l *live, limiter *serve.Limiter, logger *slog.Logger, m *metrics.Metrics) {
 	snapshot := func() (watch.State, error) {
 		// A manifest outside the directory is part of the state.
 		manifestState := "none"
@@ -67,7 +69,7 @@ func watchSite(ctx context.Context, in input, dir string, l *live, logger *slog.
 		return watch.Look(rootfs.Of(root), manifestState)
 	}
 	reload := func() error {
-		handler, err := siteHandler(ctx, in, logger, m)
+		handler, err := siteHandler(ctx, in, limiter, logger, m)
 		if err != nil {
 			return err
 		}
