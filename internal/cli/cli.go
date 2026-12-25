@@ -134,7 +134,8 @@ func Run(ctx context.Context, args []string, p Process) int {
 	case "healthcheck":
 		err = healthcheck(ctx, in.env)
 	case flags.Check:
-		err = check(in, p.Stdout, parsed.DenySourceMaps)
+		logger := slog.New(logHandler(p.Stderr, settings.LogFormat(in.env), p.Terminal, slog.LevelInfo))
+		err = check(ctx, in, p.Stdout, logger, parsed.DenySourceMaps)
 	default:
 		err = serveSite(ctx, in, p)
 	}
@@ -283,10 +284,45 @@ func newApp(s settings.Settings) (*serve.App, func(), error) {
 	return app, func() {}, nil
 }
 
+// loadTLS loads the certificate and the key. It returns nil when TLS is off.
+func loadTLS(s settings.Settings, logger *slog.Logger) (*tlsreload.Reloader, error) {
+	if s.TLSCertFile == "" {
+		return nil, nil
+	}
+	reloader, err := tlsreload.New(s.TLSCertFile, s.TLSKeyFile, time.Now, logger)
+	if err != nil {
+		return nil, fmt.Errorf("prepare TLS: %w", err)
+	}
+	return reloader, nil
+}
+
+// checkTLS loads the pair as serve does. A certificate is often mounted only after the image is
+// built, so a file that does not exist is a warning and not a finding.
+func checkTLS(ctx context.Context, s settings.Settings, logger *slog.Logger) error {
+	if s.TLSCertFile == "" {
+		return nil
+	}
+	missing := false
+	for _, file := range []struct{ variable, path string }{
+		{"TLS_CERT_FILE", s.TLSCertFile}, {"TLS_KEY_FILE", s.TLSKeyFile},
+	} {
+		if _, err := os.Stat(file.path); errors.Is(err, fs.ErrNotExist) {
+			missing = true
+			logger.WarnContext(ctx, "the TLS file does not exist: the server will not start without it",
+				"variable", settings.Prefix+file.variable, "path", file.path)
+		}
+	}
+	if missing {
+		return nil
+	}
+	_, err := loadTLS(s, slog.New(slog.DiscardHandler))
+	return err
+}
+
 // check validates the manifest, the settings and every file without serving. A
 // required variable that is not set gets a sample value, because the check runs
-// while an image is built.
-func check(in input, out io.Writer, denyMaps bool) error {
+// while an image is built. A TLS file that does not exist is only logged.
+func check(ctx context.Context, in input, out io.Writer, logger *slog.Logger, denyMaps bool) error {
 	s, err := load(in, settings.Options{Sample: true})
 	if err != nil {
 		return err
@@ -309,6 +345,9 @@ func check(in input, out io.Writer, denyMaps bool) error {
 		if len(found) > 0 {
 			return fmt.Errorf("the site ships source maps: %s", strings.Join(found, ", "))
 		}
+	}
+	if err := checkTLS(ctx, s, logger); err != nil {
+		return err
 	}
 	sum := app.Summary()
 	_, _ = fmt.Fprintf(out, "ok: mode %s, %d HTML documents, %d files with placeholders\n", mode(s), sum.Documents, sum.Substituted)
@@ -366,11 +405,11 @@ func serveSite(ctx context.Context, in input, p Process) error {
 	site := serve.NewServer(s.ListenAddr, limiter.Requests(handler), logger)
 	site.IdleTimeout = s.IdleTimeout
 	services := []service{{name: activation.Site, server: site, limiter: limiter}}
-	if s.TLSCertFile != "" {
-		reloader, err := tlsreload.New(s.TLSCertFile, s.TLSKeyFile, time.Now, logger)
-		if err != nil {
-			return fmt.Errorf("prepare TLS: %w", err)
-		}
+	reloader, err := loadTLS(s, logger)
+	if err != nil {
+		return err
+	}
+	if reloader != nil {
 		site.TLSConfig = serve.TLSConfig(reloader.GetCertificate)
 		services[0].tls = true
 	}
