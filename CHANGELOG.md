@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.3.1](https://github.com/ostendorf-cloud/static-server/compare/v0.3.0...v0.3.1) (2026-12-25)
+
+### Bug Fixes
+
+- **csp:** allow the inline styles of the whole site ([#59](https://github.com/ostendorf-cloud/static-server/pull/59))
+
 ## [v0.3.0](https://github.com/ostendorf-cloud/static-server/compare/v0.2.0...v0.3.0) (2026-12-25)
 
 ### Features
