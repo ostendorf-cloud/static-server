@@ -4,6 +4,8 @@ package cli_test
 
 import (
 	"bytes"
+	"compress/gzip"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -49,6 +51,31 @@ func TestTheLogFormatFollowsTheOutput(t *testing.T) {
 				t.Errorf("the log has no %q:\n%s", tt.want, r.stdout.String())
 			}
 		})
+	}
+}
+
+// TestTheLoadedSiteIsNamed expects the size of the site between the two lines of the start. The
+// precompressed copy counts, the hidden file is not read.
+func TestTheLoadedSiteIsNamed(t *testing.T) {
+	t.Parallel()
+	const page = "<p>home</p>"
+	var packed bytes.Buffer
+	w := gzip.NewWriter(&packed)
+	_, _ = w.Write([]byte(page))
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	environ := site(t, "", map[string]string{"index.html": page, "index.html.gz": packed.String(), ".env": "hidden"})
+	r, addrs := serveOnFree(t, 1, func(addrs []string) *running {
+		return start(t, environ, "serve", "--listen", addrs[0])
+	})
+	resp := waitFor(t, "http://"+addrs[0]+"/")
+	_ = resp.Body.Close()
+	log := r.stdout.String()
+	loaded := fmt.Sprintf(`"msg":"site loaded","files":2,"bytes":%d}`, len(page)+packed.Len())
+	starting, at, listening := strings.Index(log, `"msg":"starting"`), strings.Index(log, loaded), strings.Index(log, `"msg":"listening"`)
+	if starting < 0 || at < starting || listening < at {
+		t.Errorf("the log has no %s between starting and listening:\n%s", loaded, log)
 	}
 }
 
@@ -124,7 +151,7 @@ func TestTheTextLogKeepsARequestOnItsLine(t *testing.T) {
 			break
 		}
 	}
-	written := regexp.MustCompile(`^time=\S+ level=INFO msg=(starting|listening|request) `)
+	written := regexp.MustCompile(`^time=\S+ level=INFO msg=(starting|"site loaded"|listening|request) `)
 	for line := range strings.SplitSeq(strings.TrimSpace(log), "\n") {
 		if !written.MatchString(line) {
 			t.Errorf("a line that the server did not write this way: %q", line)

@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -264,7 +265,7 @@ func withholdTLS(s *settings.Settings) error {
 	return nil
 }
 
-func newApp(s settings.Settings) (*serve.App, func(), error) {
+func newApp(s settings.Settings) (*serve.App, *memfs.FS, error) {
 	root, err := os.OpenRoot(s.Dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("open the site directory: %w", err)
@@ -282,7 +283,7 @@ func newApp(s settings.Settings) (*serve.App, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("prepare the site: %w", err)
 	}
-	return app, func() {}, nil
+	return app, files, nil
 }
 
 // loadTLS loads the certificate and the key. It returns nil when TLS is off.
@@ -338,11 +339,10 @@ func check(ctx context.Context, in input, out io.Writer, logger *slog.Logger, de
 	if err != nil {
 		return err
 	}
-	app, closeRoot, err := newApp(s)
+	app, _, err := newApp(s)
 	if err != nil {
 		return err
 	}
-	defer closeRoot()
 	if denyMaps {
 		root, err := os.OpenRoot(s.Dir)
 		if err != nil {
@@ -373,6 +373,16 @@ func mode(s settings.Settings) string {
 	return manifest.ModeSite
 }
 
+const (
+	defaultGCPercent = 100
+	// startGCPercent is how much garbage, in percent of the memory in use, the server collects at.
+	startGCPercent = 25
+	// largeSite is the size from which a site keeps startGCPercent while it is served. The files
+	// then leave room for 4 MiB of garbage, the least the runtime waits for by default. A smaller
+	// site would collect more often than that and answer slower.
+	largeSite = 16 << 20
+)
+
 func serveSite(ctx context.Context, in input, p Process) error {
 	s, err := load(in, settings.Options{})
 	if err != nil {
@@ -382,11 +392,22 @@ func serveSite(ctx context.Context, in input, p Process) error {
 	logger.InfoContext(ctx, "starting", "version", p.Version, "revision", p.Revision, "dir", s.Dir,
 		"mode", mode(s), "public_url", s.PublicURL, "tls", s.TLSCertFile != "", "metrics", s.MetricsAddr != "")
 
-	app, closeRoot, err := newApp(s)
+	// The start leaves much garbage behind, so the collector runs more often while it lasts. GOGC
+	// of the operator wins.
+	tune := os.Getenv("GOGC") == ""
+	if tune {
+		debug.SetGCPercent(startGCPercent)
+	}
+	app, files, err := newApp(s)
 	if err != nil {
 		return err
 	}
-	defer closeRoot()
+	count, size := files.Size()
+	if tune && size < largeSite {
+		debug.SetGCPercent(defaultGCPercent)
+	}
+	debug.FreeOSMemory()
+	logger.InfoContext(ctx, "site loaded", "files", count, "bytes", size)
 	warnOwnStylesOnly(ctx, app, logger)
 
 	var m *metrics.Metrics

@@ -67,6 +67,9 @@ type Options struct {
 	BasePath string
 	// OriginWithBase lists files in the root whose origin includes the base path.
 	OriginWithBase map[string]bool
+	// Replaced is called with the name of each file once its substituted form is kept. Nothing
+	// reads the original after that. It may be nil.
+	Replaced func(name string)
 }
 
 // File is one file after substitution.
@@ -195,6 +198,9 @@ func Apply(fsys fs.FS, o Options) (*Overlay, error) {
 			file.GzipETag = hash(file.Gzip)
 		}
 		out.files[name] = file
+		if o.Replaced != nil {
+			o.Replaced(name)
+		}
 		return nil
 	})
 	if err != nil {

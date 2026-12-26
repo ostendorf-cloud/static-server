@@ -116,7 +116,7 @@ func NewApp(fsys fs.FS, s settings.Settings) (*App, error) {
 		return nil, fmt.Errorf("the site directory needs an %s that is a regular file inside the directory", indexName)
 	}
 	over, err := substitute.Apply(fsys, substitute.Options{
-		Values: s.Values, BasePath: s.BasePath, OriginWithBase: s.OriginWithBase,
+		Values: s.Values, BasePath: s.BasePath, OriginWithBase: s.OriginWithBase, Replaced: release(fsys),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("prepare the files: %w", err)
@@ -158,6 +158,22 @@ func NewApp(fsys fs.FS, s settings.Settings) (*App, error) {
 		app.configETag = `"` + hex.EncodeToString(sum[:8]) + `"`
 	}
 	return app, nil
+}
+
+// release returns the function that gives back the memory of a file that the settings changed, and
+// of its precompressed copies: the server serves the substituted form and never the copies. It is
+// nil for a file system that cannot give memory back.
+func release(fsys fs.FS) func(name string) {
+	held, ok := fsys.(interface{ Release(names ...string) })
+	if !ok {
+		return nil
+	}
+	return func(name string) {
+		held.Release(name)
+		for _, c := range companions {
+			held.Release(name + c.suffix)
+		}
+	}
 }
 
 // hashFiles computes the tag of every file that may be served. The tag of a document and of a
