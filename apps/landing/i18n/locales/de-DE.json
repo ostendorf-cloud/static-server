@@ -21,122 +21,122 @@
   },
   "meta": {
     "title": "static-server: ein Basis-Image für statische Websites und Single-Page-Apps",
-    "description": "Ein Basis-Image, das deine gebaute Website von scratch ohne Root-Rechte ausliefert. Beim Start schreibt es den Basispfad und deine Werte in die Dateien und setzt eine Content Security Policy mit Hashes. Apache-2.0."
+    "description": "Ein Basis-Image auf scratch, das deine gebaute Website ohne Root-Rechte ausliefert. Beim Start schreibt es den Basispfad und deine Werte in die Dateien und setzt eine Content Security Policy mit Hashes. Apache-2.0."
   },
   "nav": {
     "label": "Hauptnavigation",
     "home": "static-server, zum Seitenanfang",
     "docs": "Dokumentation",
-    "repository": "Quell-Repository auf GitHub"
+    "repository": "Repository mit dem Quellcode auf GitHub"
   },
   "hero": {
     "title": "Ein gehärtetes Basis-Image für statische Websites",
-    "lead": "Baue deine Website einmal. Beim Start schreibt static-server den Basispfad und deine Werte in die Dateien und liefert sie mit einer Content Security Policy aus, die ohne unsafe-inline auskommt.",
+    "lead": "Du baust deine Website nur einmal. Beim Start schreibt static-server den Basispfad und deine Werte in die Dateien und liefert sie mit einer Content Security Policy aus, die ohne unsafe-inline auskommt.",
     "start": "Dokumentation lesen",
     "compare": "Vergleich",
     "source": "Quellcode ansehen",
-    "note": "Apache-2.0. Baut auf scratch auf, läuft als Nutzer 65532, hat keine Shell.",
-    "windowTitle": "Eine Beispiel-Website: ihr Manifest und die Ausgabe des Servers",
+    "note": "Apache-2.0. Das Image basiert auf scratch, enthält keine Shell und läuft als Nutzer 65532.",
+    "windowTitle": "Manifest und Serverausgabe einer Beispiel-Website",
     "manifestTitle": "static-server.yaml",
     "terminalTitle": "Terminal",
-    "pictureAlt": "Das Manifest einer Beispiel-Website neben der Ausgabe von static-server, wenn er die Website prüft und startet"
+    "pictureAlt": "Links das Manifest einer Beispiel-Website, daneben die Ausgabe von static-server beim Prüfen und Starten der Website"
   },
   "install": {
-    "label": "So nutzt du es",
+    "label": "Installationsart",
     "image": {
       "label": "Basis-Image in einem Containerfile",
-      "hint": "Kopiere deine Dateien und das Manifest in dein eigenes Image. Der Build scheitert, wenn die Website falsch ist."
+      "hint": "Du kopierst deine Dateien und das Manifest in ein eigenes Image. Wenn etwas an der Website nicht stimmt, bricht der Build ab."
     },
     "folder": {
       "label": "Eingebundener Ordner mit Podman oder Docker",
-      "hint": "Probiere eine Website ohne Build aus. Mit Docker schreibst du docker statt podman."
+      "hint": "So probierst du eine Website aus, ohne ein Image zu bauen. Mit Docker schreibst du docker statt podman."
     },
     "brew": {
-      "label": "Homebrew unter macOS und Linux, ab 0.2.0",
-      "hint": "Betreibe den Server ohne Container. Version 0.2.0 ist die erste mit einer Binärdatei."
+      "label": "Homebrew für macOS und Linux, ab 0.2.0",
+      "hint": "Damit läuft der Server ohne Container. Eine Binärdatei gibt es seit Version 0.2.0."
     }
   },
   "how": {
-    "eyebrow": "So funktioniert es",
+    "eyebrow": "Funktionsweise",
     "title": "Einmal bauen, Werte beim Start setzen",
-    "intro": "Dasselbe Image läuft auf einem eigenen Host oder unter einem Pfad.",
+    "intro": "Dasselbe Image kann auf einem eigenen Host oder unter einem Pfad laufen.",
     "step1": {
-      "title": "Platzhalter schreiben",
-      "text": "Baue die Website mit Platzhaltern für den Basispfad und für jeden Wert, etwa die Adresse deiner Dokumentation."
+      "title": "Platzhalter einsetzen",
+      "text": "Beim Bauen der Website setzt du Platzhalter ein, und zwar für den Basispfad und für jeden Wert wie die Adresse deiner Dokumentation."
     },
     "step2": {
       "title": "Werte beschreiben",
-      "text": "In static-server.yaml steht jeder Wert mit seinem Typ und was die Policy erlauben darf."
+      "text": "In static-server.yaml trägst du jeden Wert mit seinem Typ ein und legst fest, was die Policy erlauben darf."
     },
     "step3": {
-      "title": "Im Build prüfen",
-      "text": "Der Befehl static-server check lässt den Build scheitern, wenn das Manifest falsch ist oder ein Platzhalter übrig bleibt."
+      "title": "Beim Build prüfen",
+      "text": "Wenn das Manifest einen Fehler hat oder ein Platzhalter übrig bleibt, bricht static-server check den Build ab."
     },
     "step4": {
-      "title": "Beim Start setzen",
-      "text": "Gib die öffentliche Adresse und die Werte als Umgebungsvariablen mit. Der Server schreibt sie im Speicher in die Dateien und bildet danach die Hashes des Inline-Codes."
+      "title": "Beim Start einsetzen",
+      "text": "Die öffentliche Adresse und die Werte übergibst du als Umgebungsvariablen. Der Server schreibt sie im Arbeitsspeicher in die Dateien und bildet erst danach die Hashes des Inline-Codes."
     }
   },
   "use": {
     "eyebrow": "Beispiel",
     "title": "Eine Website und eine Single-Page-App",
-    "intro": "Das Manifest führt die Werte der Website auf. Die Befehle folgen dem Weg, den du oben auf der Seite gewählt hast.",
+    "intro": "Welche Werte die Website braucht, steht im Manifest. Die Befehle passen zu der Installationsart, die du oben auf der Seite gewählt hast.",
     "variantLabel": "Art der Website",
     "site": {
       "label": "Vorgerenderte Website",
-      "text": "Unbekannte Pfade antworten mit 404. Dieses Manifest nennt einen Wert, docs_url."
+      "text": "Bei einem unbekannten Pfad antwortet der Server mit 404. In diesem Manifest steht ein Wert, docs_url."
     },
     "spa": {
       "label": "Single-Page-App",
-      "text": "Unbekannte Pfade fallen auf index.html zurück. Der Server schreibt die API-Adresse in config.json und erlaubt sie in der Policy."
+      "text": "Bei einem unbekannten Pfad liefert der Server index.html aus. Die Adresse der API schreibt er in config.json, und die Policy erlaubt sie."
     },
     "startImage": "Bauen und starten",
-    "startFolder": "Aus einem Ordner starten",
-    "startBrew": "Die Binärdatei starten",
-    "link": "Deine erste Website"
+    "startFolder": "Mit einem Ordner starten",
+    "startBrew": "Mit der Binärdatei starten",
+    "link": "Die erste Website ausliefern"
   },
   "guarantees": {
     "eyebrow": "Härtung",
-    "title": "Was der Server erlaubt und was nicht",
+    "title": "Was der Server zulässt und was nicht",
     "intro": "Zu jeder Aussage gibt es einen Test im Repository.",
     "image": {
       "title": "Eine Binärdatei",
-      "text": "Das Image baut auf scratch auf. Es hat keine Shell und läuft als Nutzer 65532."
+      "text": "Das Image basiert auf scratch. Darin gibt es keine Shell, und der Server läuft als Nutzer 65532."
     },
     "readonly": {
       "title": "Schreibgeschützt",
-      "text": "Er läuft mit schreibgeschütztem Dateisystem, ohne Capabilities und ohne neue Privilegien. Das Repository startet jedes Beispiel so."
+      "text": "Der Server kommt mit einem schreibgeschützten Dateisystem aus und braucht weder Capabilities noch neue Privilegien. Im Repository wird jedes Beispiel so gestartet."
     },
     "offline": {
       "title": "Keine Verbindungen nach außen",
-      "text": "Der Server baut nie eine Verbindung nach außen auf. Die Prüfungen starten die Beispiele ohne Netzwerk."
+      "text": "Der Server baut nie selbst eine Verbindung auf. Die Prüfungen starten die Beispiele deshalb ohne Netzwerk."
     },
     "files": {
       "title": "Nur deine Dateien",
-      "text": "Ein Pfad kann den Ordner der Website nicht verlassen. Verzeichnisse werden nicht aufgelistet, versteckte Dateien antworten mit 404."
+      "text": "Über keinen Pfad kommt man aus dem Ordner der Website heraus. Der Inhalt von Verzeichnissen wird nicht aufgelistet, und bei versteckten Dateien antwortet der Server mit 404."
     },
     "policy": {
       "title": "Kein unsicherer Code in der Policy",
-      "text": "Jede Seite bekommt eine Content Security Policy mit dem Hash jedes Inline-Skripts und Inline-Stils. Sie erlaubt nie unsafe-inline oder unsafe-eval."
+      "text": "Jede Seite bekommt eine Content Security Policy, in der der Hash jedes Inline-Skripts und jedes Inline-Stils steht. unsafe-inline und unsafe-eval erlaubt sie nie."
     },
     "limits": {
       "title": "Grenzen",
-      "text": "Header, Verbindungen und die Dauer einer Antwort sind begrenzt. Nur GET und HEAD funktionieren."
+      "text": "Für Header, Verbindungen und die Dauer einer Antwort gibt es Obergrenzen. Der Server beantwortet nur GET und HEAD."
     },
-    "link": "Wie jede Aussage getestet wird"
+    "link": "So wird jede Aussage getestet"
   },
   "compare": {
     "eyebrow": "Vergleich",
-    "title": "Neben nginx, Caddy und static-web-server",
-    "text": "Die Dokumentation vergleicht static-server Zeile für Zeile mit nginx, Caddy, static-web-server und goStatic, mit einer Quelle für jede Zelle. Sie sagt auch, wann eines der anderen die bessere Wahl ist, etwa für einen Reverse-Proxy oder automatische Zertifikate.",
-    "link": "Vergleich lesen"
+    "title": "static-server, nginx, Caddy und andere",
+    "text": "In der Dokumentation vergleicht eine Tabelle static-server Zeile für Zeile mit nginx, Caddy, static-web-server und goStatic und nennt für jede Zelle die Quelle. Dort steht auch, wann eines der anderen besser passt, zum Beispiel wenn du einen Reverse-Proxy oder automatische Zertifikate brauchst.",
+    "link": "Zum Vergleich"
   },
   "license": {
     "eyebrow": "Lizenz",
     "title": "Apache-2.0",
-    "text": "Nutze es, ändere es und liefere es in deinen eigenen Images aus. Der Quellcode, die Prüfungen und der Release-Workflow liegen im Repository.",
+    "text": "Du darfst static-server nutzen, ändern und in deinen eigenen Images weitergeben. Im Repository findest du den Quellcode, die Prüfungen und den Release-Workflow.",
     "reportTitle": "Eine Schwachstelle melden",
-    "reportText": "Schreibe an security{'@'}ostendorf.cloud. Bitte eröffne kein öffentliches Issue.",
+    "reportText": "Schreib an security{'@'}ostendorf.cloud und eröffne bitte kein öffentliches Issue.",
     "reportLink": "E-Mail senden",
     "sourceLink": "Quellcode ansehen"
   },
@@ -154,7 +154,7 @@
   },
   "error": {
     "title": "Diese Seite gibt es nicht",
-    "text": "Die Adresse ist falsch oder die Seite ist umgezogen.",
+    "text": "Die Adresse ist falsch, oder die Seite ist umgezogen.",
     "home": "Zur Startseite"
   }
 }
