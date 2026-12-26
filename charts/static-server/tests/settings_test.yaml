@@ -188,3 +188,106 @@ tests:
       - isNull:
           path: spec.template.spec.volumes
         documentIndex: 0
+
+  - it: gives the landing page the operator and the privacy settings
+    set:
+      operator.name: Example Operator
+      operator.vatId: XX000000000
+      privacySelfHosting: true
+      privacyCloudflare: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_OPERATOR_NAME
+            value: "Example Operator"
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_OPERATOR_VAT_ID
+            value: "XX000000000"
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_OPERATOR_CITY
+            value: ""
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING
+            value: "true"
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE
+            value: "true"
+        documentIndex: 0
+
+  - it: sends a setting that is off as an empty value, because any other value turns a block on
+    set:
+      privacySelfHosting: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING
+            value: ""
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING
+            value: ""
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE
+            value: ""
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL
+            value: ""
+        documentIndex: 0
+
+  - it: gives the documentation no operator and no privacy setting
+    set:
+      operator.name: Example Operator
+      privacySelfHosting: true
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_OPERATOR_NAME
+            value: "Example Operator"
+        documentIndex: 1
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING
+            value: "true"
+        documentIndex: 1
+
+  - it: fails when extraEnv names STATIC_SERVER_VAR_OPERATOR_NAME
+    set:
+      landing.extraEnv:
+        - name: STATIC_SERVER_VAR_OPERATOR_NAME
+          value: x
+    asserts:
+      - failedTemplate:
+          errorMessage: "extraEnv: STATIC_SERVER_VAR_OPERATOR_NAME is set by the chart or changes the server. Use the values of the chart instead"
+
+  - it: fails when extraEnv names STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING
+    set:
+      landing.extraEnv:
+        - name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING
+          value: x
+    asserts:
+      - failedTemplate:
+          errorMessage: "extraEnv: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING is set by the chart or changes the server. Use the values of the chart instead"

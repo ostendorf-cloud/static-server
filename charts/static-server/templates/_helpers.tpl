@@ -126,16 +126,16 @@ seccompProfile:
 
 {{/* The variables the chart sets itself. extraEnv may not name one of them. */}}
 {{- define "static-server.ownedEnv" -}}
-STATIC_SERVER_LISTEN_ADDR STATIC_SERVER_PUBLIC_URL STATIC_SERVER_VAR_IMPRINT_URL STATIC_SERVER_VAR_PRIVACY_URL STATIC_SERVER_VAR_DOCS_URL STATIC_SERVER_VAR_REPOSITORY_URL STATIC_SERVER_METRICS_LISTEN_ADDR STATIC_SERVER_TLS_CERT_FILE STATIC_SERVER_TLS_KEY_FILE STATIC_SERVER_BEHIND_TLS_PROXY STATIC_SERVER_LOG_LEVEL STATIC_SERVER_DIR STATIC_SERVER_MANIFEST STATIC_SERVER_MODE
+STATIC_SERVER_LISTEN_ADDR STATIC_SERVER_PUBLIC_URL STATIC_SERVER_VAR_IMPRINT_URL STATIC_SERVER_VAR_PRIVACY_URL STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL STATIC_SERVER_VAR_DOCS_URL STATIC_SERVER_VAR_REPOSITORY_URL STATIC_SERVER_METRICS_LISTEN_ADDR STATIC_SERVER_TLS_CERT_FILE STATIC_SERVER_TLS_KEY_FILE STATIC_SERVER_BEHIND_TLS_PROXY STATIC_SERVER_LOG_LEVEL STATIC_SERVER_DIR STATIC_SERVER_MANIFEST STATIC_SERVER_MODE
 {{- end }}
 
 {{/* Fails when extraEnv names a variable that the chart owns, any other setting of the server
 (STATIC_SERVER_ without VAR_) or GODEBUG. A value of a manifest variable (STATIC_SERVER_VAR_*) is
-allowed unless the chart sets it. Argument: the list. */}}
+allowed unless the chart sets it. The chart owns every STATIC_SERVER_VAR_OPERATOR_ name. Argument: the list. */}}
 {{- define "static-server.checkExtraEnv" -}}
 {{- $owned := splitList " " (include "static-server.ownedEnv" .) }}
 {{- range . }}
-{{- if or (has .name $owned) (and (hasPrefix "STATIC_SERVER_" .name) (not (hasPrefix "STATIC_SERVER_VAR_" .name))) (eq .name "GODEBUG") }}
+{{- if or (has .name $owned) (and (hasPrefix "STATIC_SERVER_" .name) (not (hasPrefix "STATIC_SERVER_VAR_" .name))) (hasPrefix "STATIC_SERVER_VAR_OPERATOR_" .name) (eq .name "GODEBUG") }}
 {{- fail (printf "extraEnv: %s is set by the chart or changes the server. Use the values of the chart instead" .name) }}
 {{- end }}
 {{- end }}
@@ -161,6 +161,40 @@ Argument: dict "root" . "component" "landing" "values" <component values> */}}
   value: {{ include "static-server.docsUrl" .root | quote }}
 - name: STATIC_SERVER_VAR_REPOSITORY_URL
   value: {{ $values.repositoryUrl | quote }}
+{{- /* The imprint and the privacy page of the landing page. A block is on for any value that is not
+empty, also "false", so a setting that is off is the empty value. */}}
+- name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING
+  value: "{{ if .root.Values.privacySelfHosting }}true{{ end }}"
+- name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING
+  value: "{{ if .root.Values.privacyHetznerHosting }}true{{ end }}"
+- name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE
+  value: "{{ if .root.Values.privacyCloudflare }}true{{ end }}"
+- name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL
+  value: "{{ if .root.Values.privacyHetznerMail }}true{{ end }}"
+- name: STATIC_SERVER_VAR_OPERATOR_NAME
+  value: {{ .root.Values.operator.name | quote }}
+- name: STATIC_SERVER_VAR_OPERATOR_STREET
+  value: {{ .root.Values.operator.street | quote }}
+- name: STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE
+  value: {{ .root.Values.operator.postalCode | quote }}
+- name: STATIC_SERVER_VAR_OPERATOR_CITY
+  value: {{ .root.Values.operator.city | quote }}
+- name: STATIC_SERVER_VAR_OPERATOR_EMAIL
+  value: {{ .root.Values.operator.email | quote }}
+- name: STATIC_SERVER_VAR_OPERATOR_COUNTRY
+  value: {{ .root.Values.operator.country | quote }}
+- name: STATIC_SERVER_VAR_OPERATOR_PHONE
+  value: {{ .root.Values.operator.phone | quote }}
+- name: STATIC_SERVER_VAR_OPERATOR_REPRESENTATIVE
+  value: {{ .root.Values.operator.representative | quote }}
+- name: STATIC_SERVER_VAR_OPERATOR_REGISTER
+  value: {{ .root.Values.operator.register | quote }}
+- name: STATIC_SERVER_VAR_OPERATOR_VAT_ID
+  value: {{ .root.Values.operator.vatId | quote }}
+- name: STATIC_SERVER_VAR_OPERATOR_CONTENT_RESPONSIBLE
+  value: {{ .root.Values.operator.contentResponsible | quote }}
+- name: STATIC_SERVER_VAR_OPERATOR_DATA_PROTECTION
+  value: {{ .root.Values.operator.dataProtection | quote }}
 {{- end }}
 {{- if $values.metricsEnabled }}
 - name: STATIC_SERVER_METRICS_LISTEN_ADDR

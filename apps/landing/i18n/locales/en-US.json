@@ -7,8 +7,7 @@
   },
   "preferences": {
     "languageCurrent": "Language: {name}",
-    "theme": "Theme",
-    "themeCurrent": "Theme: {name}"
+    "theme": "Theme"
   },
   "theme": {
     "system": "System",
@@ -149,8 +148,18 @@
     "licenseLink": "License",
     "legalLabel": "Legal",
     "imprint": "Imprint",
-    "privacy": "Privacy",
-    "newTab": "(opens in a new tab)"
+    "privacy": "Privacy"
+  },
+  "imprint": {
+    "title": "Imprint",
+    "description": "Who runs this website of static-server and how to get in touch."
+  },
+  "privacy": {
+    "title": "Privacy policy",
+    "description": "Which data this website and the documentation of static-server process, what your browser stores and which rights you have."
+  },
+  "legal": {
+    "missing": "No operator data is set for this installation."
   },
   "error": {
     "title": "This page does not exist",

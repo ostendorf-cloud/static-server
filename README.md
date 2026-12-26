@@ -74,4 +74,4 @@ To build the server and run the checks, see [CONTRIBUTING](CONTRIBUTING.md).
 
 ## 📄 License
 
-[Apache License 2.0](LICENSE).
+[Apache License 2.0](LICENSE). The legal texts of the landing page are content and not part of it, see [NOTICE](NOTICE).

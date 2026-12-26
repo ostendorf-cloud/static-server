@@ -7,8 +7,7 @@
   },
   "preferences": {
     "languageCurrent": "Sprache: {name}",
-    "theme": "Darstellung",
-    "themeCurrent": "Darstellung: {name}"
+    "theme": "Darstellung"
   },
   "theme": {
     "system": "System",
@@ -149,8 +148,18 @@
     "licenseLink": "Lizenz",
     "legalLabel": "Rechtliches",
     "imprint": "Impressum",
-    "privacy": "Datenschutz",
-    "newTab": "(öffnet in einem neuen Tab)"
+    "privacy": "Datenschutz"
+  },
+  "imprint": {
+    "title": "Impressum",
+    "description": "Wer diese Website von static-server betreibt und wie du Kontakt aufnimmst."
+  },
+  "privacy": {
+    "title": "Datenschutzerklärung",
+    "description": "Welche Daten diese Website und die Dokumentation von static-server verarbeiten, was dein Browser speichert und welche Rechte du hast."
+  },
+  "legal": {
+    "missing": "Für diese Installation sind keine Angaben zum Betrieb hinterlegt."
   },
   "error": {
     "title": "Diese Seite gibt es nicht",

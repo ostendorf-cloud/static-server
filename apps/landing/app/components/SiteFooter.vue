@@ -1,59 +1,34 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+// The shared footer of the library with the content of this site. A link shows when its address is
+// set: the legal pages have no default, so a fresh installation links none.
 const { t } = useI18n()
 const links = useSiteLinks()
 
-const linkClass =
-  'rounded-sm underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none'
-
-// The imprint and the privacy policy are hosted by the operator. They show when the settings of
-// the running image name them, and they are absent otherwise.
-const legal = computed(() => [
-  ...links.value.imprint.map((href) => ({ href, label: t('footer.imprint') })),
-  ...links.value.privacy.map((href) => ({ href, label: t('footer.privacy') })),
+const projectLinks = computed(() => [
+  ...links.value.security.map((to) => ({ to, label: t('footer.security') })),
+  ...links.value.license.map((to) => ({ to, label: t('footer.licenseLink') })),
 ])
-// The nav stays while one of its links is set: the file server reads these addresses. It is a list
-// of one or none for the same reason as the links.
-const legalNav = computed(() => (legal.value.length > 0 ? [legal.value.map((item) => item.href).join(' ')] : []))
 </script>
 
 <template>
-  <footer class="border-t px-4 py-10 sm:px-6">
-    <div class="mx-auto flex max-w-6xl flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-      <div class="flex flex-col gap-2">
-        <span class="flex items-center gap-2 font-semibold">
-          <BrandMark />
-          {{ t('app.name') }}
-        </span>
-        <p class="text-sm text-muted-foreground">{{ t('footer.license') }}</p>
-      </div>
-      <div class="flex flex-col gap-3 sm:items-end">
-        <nav :aria-label="t('footer.label')">
-          <ul class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-            <li v-for="href in links.docs" :key="href" :data-ss-any="href">
-              <a :class="linkClass" :href="href">{{ t('footer.docs') }}</a>
-            </li>
-            <li v-for="href in links.security" :key="href" :data-ss-any="href">
-              <a :class="linkClass" :href="href">{{ t('footer.security') }}</a>
-            </li>
-            <li v-for="href in links.repository" :key="href" :data-ss-any="href">
-              <a :class="linkClass" :href="href">{{ t('footer.github') }}</a>
-            </li>
-            <li v-for="href in links.license" :key="href" :data-ss-any="href">
-              <a :class="linkClass" :href="href">{{ t('footer.licenseLink') }}</a>
-            </li>
-          </ul>
-        </nav>
-        <nav v-for="addresses in legalNav" :key="addresses" :data-ss-any="addresses" :aria-label="t('footer.legalLabel')">
-          <ul class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
-            <li v-for="item in legal" :key="item.href" :data-ss-any="item.href">
-              <a :class="linkClass" :href="item.href" target="_blank" rel="noopener noreferrer"
-                >{{ item.label }}<span class="sr-only"> {{ t('footer.newTab') }}</span></a
-              >
-            </li>
-          </ul>
-        </nav>
-      </div>
-    </div>
-  </footer>
+  <CustomSiteFooter
+    :copyright="t('footer.license')"
+    :repository-url="links.repository[0] ?? ''"
+    :docs-url="links.docs[0] ?? ''"
+    :imprint-url="links.imprint[0] ?? ''"
+    :privacy-url="links.privacy[0] ?? ''"
+    :repository-label="t('footer.github')"
+    :docs-label="t('footer.docs')"
+    :imprint-label="t('footer.imprint')"
+    :privacy-label="t('footer.privacy')"
+    :links="projectLinks"
+    :links-label="t('footer.label')"
+    :legal-label="t('footer.legalLabel')"
+  >
+    <span class="flex items-center gap-2 text-base font-semibold text-foreground">
+      <BrandMark />
+      {{ t('app.name') }}
+    </span>
+  </CustomSiteFooter>
 </template>

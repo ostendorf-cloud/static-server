@@ -16,10 +16,49 @@ testImage:
   # -- Digest of the test image. The default pins the tag. Renovate keeps all three values current.
   digest: "sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
 
-# -- Address of the imprint, hosted by you. Both sites link it in their footer. Empty means no link.
+# -- Address of the imprint. Both sites link it in their footer. The landing page has one at `<address of the landing page>/imprint`, for the `operator` below. Empty means no link.
 imprintUrl: ""
-# -- Address of the privacy policy, hosted by you. Empty means no link.
+# -- Address of the privacy policy. Both sites link it in their footer. The landing page has one at `<address of the landing page>/privacy`. Empty means no link.
 privacyUrl: ""
+# -- Privacy page of the landing page: Hosting on your own hardware in Germany. `privacyHetznerHosting` wins when both are on.
+privacySelfHosting: false
+# -- Privacy page of the landing page: Hosting on a server rented from Hetzner Online GmbH in Germany or Finland.
+privacyHetznerHosting: false
+# -- Privacy page of the landing page: The host name goes through the proxy of Cloudflare, and Cloudflare connects to the server with TLS.
+privacyCloudflare: false
+# -- Privacy page of the landing page: You run your mail server on a server rented from Hetzner Online GmbH.
+privacyHetznerMail: false
+
+# The operator that the imprint and the privacy page of the landing page name. The pages show their
+# text only when name, street, postalCode, city and email are all set. Each value is plain ASCII text
+# of at most 200 characters: letters, digits, space and `- _ . , : @ / + ( ) ! ? # ~ *`, so write
+# `ae`, `oe`, `ue` and `ss` for umlauts and `und` for `&`. This is a rule of static-server, which
+# writes them into the pages.
+operator:
+  # -- Name of the operator. Needed for the text of the pages.
+  name: ""
+  # -- Street and number. Needed for the text of the pages.
+  street: ""
+  # -- Postal code. Needed for the text of the pages.
+  postalCode: ""
+  # -- City. Needed for the text of the pages.
+  city: ""
+  # -- Email address. The pages link it. Needed for the text of the pages.
+  email: ""
+  # -- Country. Optional: the German text shows none.
+  country: ""
+  # -- Phone number. Optional: an empty value removes the line.
+  phone: ""
+  # -- Representative. Optional: an empty value removes the line.
+  representative: ""
+  # -- Register entry. Optional: an empty value removes the section.
+  register: ""
+  # -- VAT identification number. Optional: an empty value removes the section.
+  vatId: ""
+  # -- Person responsible for the content in the sense of Section 18(2) MStV, when it is not the operator. Optional: an empty value removes the line.
+  contentResponsible: ""
+  # -- Contact for questions about data protection, shown in the privacy policy. Optional: an empty value removes the line.
+  dataProtection: ""
 
 # -- Create Ingresses for the components that have a host.
 ingressEnabled: false

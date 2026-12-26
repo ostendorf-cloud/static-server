@@ -8,6 +8,24 @@ const port = 4273
 // The same build on a server without a single address: every element the server can remove is gone.
 const emptyPort = 4274
 
+// An invented operator with all twelve values.
+const operator = Object.fromEntries(
+  Object.entries({
+    NAME: 'Example Operator',
+    STREET: 'Example Street 1',
+    POSTAL_CODE: '12345',
+    CITY: 'Example City',
+    EMAIL: 'legal@example.com',
+    COUNTRY: 'Exampleland',
+    PHONE: '+00 000 000000',
+    REPRESENTATIVE: 'Example Representative',
+    REGISTER: 'Example Register HRB 1',
+    VAT_ID: 'XX000000000',
+    CONTENT_RESPONSIBLE: 'Example Editor',
+    DATA_PROTECTION: 'privacy@example.com',
+  }).map(([name, value]) => [`STATIC_SERVER_VAR_OPERATOR_${name}`, value]),
+)
+
 const server = (listen: number, addresses: Record<string, string>) => ({
   command: '../../bin/static-server serve',
   url: `http://127.0.0.1:${listen}/en-US`,
@@ -41,6 +59,11 @@ export default defineConfig({
       STATIC_SERVER_VAR_DOCS_URL: 'https://docs.example.com',
       STATIC_SERVER_VAR_REPOSITORY_URL: 'https://github.com/example/static-server',
       STATIC_SERVER_VAR_IMPRINT_URL: 'https://example.com/imprint',
+      ...operator,
+      // Own hardware and a rented server exclude each other: the rented server wins.
+      STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING: 'on',
+      STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE: 'on',
+      STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL: 'on',
     }),
     server(emptyPort, {}),
   ],
