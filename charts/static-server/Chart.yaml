@@ -4,8 +4,8 @@ name: static-server
 description: The landing page and the documentation of static-server, served by static-server.
 type: application
 # The release sets version and appVersion to the release version.
-version: 0.3.0
-appVersion: "0.3.0"
+version: 0.3.1
+appVersion: "0.3.1"
 kubeVersion: ">=1.30.0-0"
 home: https://github.com/ostendorf-cloud/static-server
 sources:
