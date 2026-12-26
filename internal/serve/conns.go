@@ -284,18 +284,19 @@ func (l *Limiter) ConnState(c net.Conn, state http.ConnState) {
 }
 
 // Requests limits the requests that come through a trusted proxy: at most PerClient requests of
-// one forwarded address run at once. The forwarded address is the last entry of X-Forwarded-For,
-// which the trusted proxy must have written: a proxy has to append the address of its client or
-// overwrite the header, and never pass a header of the client through. When the header is missing
-// or is no address, the requests count for the proxy itself, with the higher limit PerProxy. A peer
-// that is not a trusted proxy is limited by its connections, and a header that it sends is ignored.
+// one forwarded address run at once. The forwarded address is the last entry of all
+// X-Forwarded-For lines, which the trusted proxy must have written: a proxy has to append the
+// address of its client, in the same line or in a new line below it, or overwrite the header, and
+// never pass a header of the client through. When the header is missing or its last entry is no
+// address, the requests count for the proxy itself, with the higher limit PerProxy. A peer that is
+// not a trusted proxy is limited by its connections, and a header that it sends is ignored.
 func (l *Limiter) Requests(next http.Handler) http.Handler {
 	if l.o.PerClient <= 0 || len(l.o.Trusted) == 0 {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		peer := addrOf(stringAddr(r.RemoteAddr))
-		key, limit, ok := l.forwarded(peer, r.Header.Get("X-Forwarded-For"))
+		key, limit, ok := l.forwarded(peer, strings.Join(r.Header.Values("X-Forwarded-For"), ","))
 		if !ok {
 			next.ServeHTTP(w, r)
 			return

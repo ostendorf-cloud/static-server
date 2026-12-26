@@ -115,7 +115,7 @@ type Limits struct {
 	MaxConnectionsPerClient *Whole `yaml:"max_connections_per_client"`
 	// TrustedProxies lists addresses or networks of proxies in front of the server. A connection from
 	// one of them is exempt from the per-address limit, and a request through it is limited by the
-	// last entry of X-Forwarded-For. Without the list the header is never read.
+	// last entry of all X-Forwarded-For lines. Without the list the header is never read.
 	TrustedProxies []string `yaml:"trusted_proxies"`
 	// MaxRequestsPerProxy is how many requests of a trusted proxy that sends no usable X-Forwarded-For
 	// run at once. The default is 1000.
