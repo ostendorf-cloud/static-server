@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -178,6 +179,16 @@ func TestAResponseThatIsFastEnoughIsNeverClosedForANewOne(t *testing.T) {
 	}
 }
 
+// addForwarded adds one X-Forwarded-For line for each line of the text, and none for an empty text.
+func addForwarded(req *http.Request, forwarded string) {
+	if forwarded == "" {
+		return
+	}
+	for line := range strings.SplitSeq(forwarded, "\n") {
+		req.Header.Add("X-Forwarded-For", line)
+	}
+}
+
 // forward runs requests through a trusted proxy and reports the status of the last one while the others still run.
 func forwardedStatus(t *testing.T, l *serve.Limiter, forwarded []string, last string) int {
 	t.Helper()
@@ -197,9 +208,7 @@ func forwardedStatus(t *testing.T, l *serve.Limiter, forwarded []string, last st
 			defer wg.Done()
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/hold", nil)
 			req.RemoteAddr = "192.0.2.10:5555"
-			if f != "" {
-				req.Header.Set("X-Forwarded-For", f)
-			}
+			addForwarded(req, f)
 			h.ServeHTTP(httptest.NewRecorder(), req)
 		}()
 	}
@@ -208,9 +217,7 @@ func forwardedStatus(t *testing.T, l *serve.Limiter, forwarded []string, last st
 	}
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	req.RemoteAddr = "192.0.2.10:5556"
-	if last != "" {
-		req.Header.Set("X-Forwarded-For", last)
-	}
+	addForwarded(req, last)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	close(release)
@@ -262,5 +269,31 @@ func TestWithoutAForwardedAddressTheProxyHasItsOwnHigherLimit(t *testing.T) {
 		if got := forwardedStatus(t, trustedLimiter(2, 4), held, header); got != http.StatusServiceUnavailable {
 			t.Errorf("header %q: the fifth request = %d, want 503", header, got)
 		}
+	}
+}
+
+// A proxy may add its own header line below the line of the client. The last entry of all lines
+// counts, and never an earlier one, which the client may have written.
+func TestTheLastEntryOfAllForwardedLinesCounts(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		held string
+		last string
+		want int
+	}{
+		{"another first line, the same last line", "198.51.100.1\n203.0.113.9", "198.51.100.2\n203.0.113.9", http.StatusServiceUnavailable},
+		{"the same first line, another last line", "198.51.100.1\n203.0.113.9", "198.51.100.1\n203.0.113.10", http.StatusOK},
+		{"one line and two lines", "198.51.100.1, 203.0.113.9", "198.51.100.1\n198.51.100.2, 203.0.113.9", http.StatusServiceUnavailable},
+		{"an empty last line counts for the proxy", "203.0.113.9\n", "203.0.113.9\n", http.StatusOK},
+		{"a last line without an address counts for the proxy", "203.0.113.9\nnonsense", "203.0.113.9\nnonsense", http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := forwardedStatus(t, trustedLimiter(1, 50), []string{tt.held}, tt.last); got != tt.want {
+				t.Errorf("status %d, want %d", got, tt.want)
+			}
+		})
 	}
 }
