@@ -22,7 +22,7 @@ imprintUrl: ""
 privacyUrl: ""
 # -- Privacy page of the landing page: Hosting on your own hardware in Germany. `privacyHetznerHosting` wins when both are on.
 privacySelfHosting: false
-# -- Privacy page of the landing page: Hosting on a server rented from Hetzner Online GmbH in Germany or Finland.
+# -- Privacy page of the landing page: Hosting on a rented server in the European Union.
 privacyHetznerHosting: false
 # -- Privacy page of the landing page: The host name goes through the proxy of Cloudflare, and Cloudflare connects to the server with TLS.
 privacyCloudflare: false
