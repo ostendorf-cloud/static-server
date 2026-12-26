@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.4.1](https://github.com/ostendorf-cloud/static-server/compare/v0.4.0...v0.4.1) (2026-12-26)
+
+### Bug Fixes
+
+- **landing:** raise ui to 0.5.2 without a provider in the hosting text ([#66](https://github.com/ostendorf-cloud/static-server/pull/66))
+
 ## [v0.4.0](https://github.com/ostendorf-cloud/static-server/compare/v0.3.1...v0.4.0) (2026-12-26)
 
 ### Features
