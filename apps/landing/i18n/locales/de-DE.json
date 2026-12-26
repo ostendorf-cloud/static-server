@@ -39,7 +39,7 @@
     "windowTitle": "Manifest und Serverausgabe einer Beispiel-Website",
     "manifestTitle": "static-server.yaml",
     "terminalTitle": "Terminal",
-    "pictureAlt": "Links das Manifest einer Beispiel-Website, daneben die Ausgabe von static-server beim Prüfen und Starten der Website"
+    "pictureAlt": "Die Überschrift „Ein gehärtetes Basis-Image für statische Websites“ über einem Containerfile, das auf static-server aufbaut"
   },
   "install": {
     "label": "Installationsart",
