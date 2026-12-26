@@ -91,7 +91,7 @@
       "group": "image",
       "label": { "en": "Size, compressed, amd64", "de": "Größe, komprimiert, amd64" },
       "cells": {
-        "static-server": { "en": "3.5 MB", "de": "3,5 MB", "source": "https://github.com/ostendorf-cloud/static-server/blob/main/build/static-server/Containerfile" },
+        "static-server": { "en": "4.1 MB", "de": "4,1 MB", "source": "https://github.com/ostendorf-cloud/static-server/pkgs/container/static-server" },
         "nginx": { "en": "66.6 MB, unprivileged 63.5 MB", "de": "66,6 MB, unprivileged 63,5 MB", "source": "https://hub.docker.com/_/nginx/tags" },
         "caddy": { "en": "24.8 MB", "de": "24,8 MB", "source": "https://hub.docker.com/_/caddy/tags" },
         "sws": { "en": "3.8 MB", "de": "3,8 MB", "source": "https://github.com/static-web-server/static-web-server/pkgs/container/static-web-server" },
