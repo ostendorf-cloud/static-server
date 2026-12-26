@@ -7,6 +7,8 @@ import { defaultLocale, locales, pageUrl, type Settings } from './settings'
 export interface HeadInput {
   settings: Settings
   locale: string
+  /** The part of the address after the language, for example `/imprint`. Empty for the start page. */
+  path?: string
   title: string
   description: string
   /** The absolute address of the picture for link previews, with its size. */
@@ -19,8 +21,8 @@ const ogLocale = (locale: string) => locale.replace('-', '_')
 type LinkTag = { rel: 'canonical'; href: string } | { rel: 'alternate'; hreflang: string; href: string }
 
 export function buildHead(input: HeadInput) {
-  const { settings, locale, title, description, image } = input
-  const canonical = pageUrl(settings, locale)
+  const { settings, locale, path = '', title, description, image } = input
+  const canonical = pageUrl(settings, locale, path)
   const meta = [
     { name: 'description', content: description },
     { property: 'og:type', content: 'website' },
@@ -50,11 +52,13 @@ export function buildHead(input: HeadInput) {
     ...locales.map((other) => ({
       rel: 'alternate' as const,
       hreflang: other,
-      href: pageUrl(settings, other),
+      href: pageUrl(settings, other, path),
     })),
-    { rel: 'alternate', hreflang: 'x-default', href: pageUrl(settings, defaultLocale) },
+    { rel: 'alternate', hreflang: 'x-default', href: pageUrl(settings, defaultLocale, path) },
   ]
-  const script = [{ type: 'application/ld+json' as const, innerHTML: structuredData(input) }]
+  // The structured data describes the software, so the start page alone carries it.
+  const script =
+    path === '' ? [{ type: 'application/ld+json' as const, innerHTML: structuredData(input) }] : []
   return { htmlAttrs: { lang: locale }, title, meta, link, script }
 }
 
@@ -105,15 +109,23 @@ export function robotsTxt(settings: Settings): string {
   return `${lines.join('\n')}\n`
 }
 
+// The pages of the site, as the parts of their addresses after the language.
+const pagePaths = ['', '/imprint', '/privacy']
+
 export function sitemapXml(settings: Settings): string {
-  const alternates = [
-    ...locales.map(
-      (other) => `    <xhtml:link rel="alternate" hreflang="${other}" href="${pageUrl(settings, other)}"/>`,
-    ),
-    `    <xhtml:link rel="alternate" hreflang="x-default" href="${pageUrl(settings, defaultLocale)}"/>`,
-  ].join('\n')
-  const entries = locales
-    .map((locale) => `  <url>\n    <loc>${pageUrl(settings, locale)}</loc>\n${alternates}\n  </url>`)
+  const entries = pagePaths
+    .flatMap((path) => {
+      const alternates = [
+        ...locales.map(
+          (other) =>
+            `    <xhtml:link rel="alternate" hreflang="${other}" href="${pageUrl(settings, other, path)}"/>`,
+        ),
+        `    <xhtml:link rel="alternate" hreflang="x-default" href="${pageUrl(settings, defaultLocale, path)}"/>`,
+      ].join('\n')
+      return locales.map(
+        (locale) => `  <url>\n    <loc>${pageUrl(settings, locale, path)}</loc>\n${alternates}\n  </url>`,
+      )
+    })
     .join('\n')
   return (
     '<?xml version="1.0" encoding="UTF-8"?>\n' +

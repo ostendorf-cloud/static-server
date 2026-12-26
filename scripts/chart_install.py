@@ -78,6 +78,7 @@ LAYOUTS: dict[str, tuple[str, list[Expectation]]] = {
         "hosts-values.yaml",
         [
             Expectation("landing", "/en-US", "https://example.com/en-US"),
+            Expectation("landing", "/en-US/imprint", "Example Operator"),
             Expectation("landing", "/robots.txt", "Sitemap: https://example.com/sitemap.xml"),
             Expectation(
                 "docs",

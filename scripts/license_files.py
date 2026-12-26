@@ -30,6 +30,8 @@ EXEMPT_PATHS: tuple[str, ...] = (
     "build/examples",
     # The landing page shows this manifest as text, and a test compares it with the example.
     "apps/landing/content/manifest.yaml",
+    # The legal texts are content, all rights reserved, and not under the license. See NOTICE.
+    "apps/landing/app/legal",
 )
 
 HEAD_LINES = 5

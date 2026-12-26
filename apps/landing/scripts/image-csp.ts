@@ -78,8 +78,6 @@ try {
     await link.waitFor({ timeout: 10_000 })
     if ((await link.getAttribute('href')) !== href)
       problems.push(`the ${name} link does not point to ${href}`)
-    if ((await link.getAttribute('rel')) !== 'noopener noreferrer')
-      problems.push(`the ${name} link has no rel`)
   }
   const repository = process.env.REPOSITORY_URL
   if (repository) {

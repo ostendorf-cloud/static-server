@@ -48,7 +48,8 @@ COPY build/landing/static-server.yaml /static-server.yaml
 
 # Set STATIC_SERVER_PUBLIC_URL and STATIC_SERVER_VAR_DOCS_URL when you start the container. A link
 # whose variable is empty is removed from the page. The source link has the public repository as
-# its default: set STATIC_SERVER_VAR_REPOSITORY_URL to an empty value to remove it.
+# its default: set STATIC_SERVER_VAR_REPOSITORY_URL to an empty value to remove it. The imprint and
+# the privacy page take the operator from STATIC_SERVER_VAR_OPERATOR_*. The image holds no default.
 ENV STATIC_SERVER_VAR_REPOSITORY_URL=https://github.com/ostendorf-cloud/static-server
 
 # Fail the build when the manifest or a file is wrong, or when the site ships a source map.
