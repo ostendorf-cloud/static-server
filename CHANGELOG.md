@@ -1,5 +1,17 @@
 # Changelog
 
+## [v0.4.0](https://github.com/ostendorf-cloud/static-server/compare/v0.3.1...v0.4.0) (2026-12-26)
+
+### Features
+
+- **landing:** add imprint and privacy page from the shared parts ([#65](https://github.com/ostendorf-cloud/static-server/pull/65))
+
+### Bug Fixes
+
+- **serve:** count the last entry of all X-Forwarded-For lines ([#64](https://github.com/ostendorf-cloud/static-server/pull/64))
+- **docs:** correct forwarded headers, image size and full port ([#63](https://github.com/ostendorf-cloud/static-server/pull/63))
+- **docs:** write the German texts again, from the facts ([#61](https://github.com/ostendorf-cloud/static-server/pull/61))
+
 ## [v0.3.1](https://github.com/ostendorf-cloud/static-server/compare/v0.3.0...v0.3.1) (2026-12-25)
 
 ### Bug Fixes
