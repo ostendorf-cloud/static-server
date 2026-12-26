@@ -45,7 +45,9 @@ export default defineNuxtConfig({
   i18n: {
     defaultLocale: 'en-US',
     baseUrl: siteUrl,
-    detectBrowserLanguage: { fallbackLocale: 'en-US' },
+    // The detection would keep the language in a cookie, and the site sets none. The path carries
+    // the language, and / leads to the English page.
+    detectBrowserLanguage: false,
   },
 
   // Icons come from the bundle of the site, never from the Iconify API. The layer names the

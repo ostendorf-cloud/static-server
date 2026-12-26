@@ -64,7 +64,10 @@ try {
       : "script-src 'self' 'wasm-unsafe-eval' 'sha256-"
     if (!header.includes(wanted)) problems.push(`${path}: the policy lacks ${wanted}`)
     if (target) {
-      await page.waitForURL(`**${base}${target}`, { timeout: 10_000 })
+      // The server adds a slash to the address of the folder.
+      await page.waitForURL((url) => url.pathname.replace(/\/$/, '') === `${base}${target}`, {
+        timeout: 10_000,
+      })
       await page.waitForLoadState('networkidle')
     }
   }
@@ -90,6 +93,9 @@ try {
     .getByText(/manifest/i)
     .first()
     .waitFor({ timeout: 10_000 })
+
+  // Neither a visit nor the search sets a cookie.
+  for (const cookie of await page.context().cookies()) problems.push(`the site set the cookie ${cookie.name}`)
 } catch (error) {
   problems.push(`the check failed: ${error instanceof Error ? error.message : String(error)}`)
 } finally {
