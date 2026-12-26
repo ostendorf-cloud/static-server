@@ -44,16 +44,16 @@
   "install": {
     "label": "Installationsart",
     "image": {
-      "label": "Basis-Image in einem Containerfile",
+      "label": "Basis-Image im Containerfile",
       "hint": "Du kopierst deine Dateien und das Manifest in ein eigenes Image. Wenn etwas an der Website nicht stimmt, bricht der Build ab."
     },
     "folder": {
-      "label": "Eingebundener Ordner mit Podman oder Docker",
-      "hint": "So probierst du eine Website aus, ohne ein Image zu bauen. Mit Docker schreibst du docker statt podman."
+      "label": "Ordner mit Podman oder Docker",
+      "hint": "So probierst du eine Website aus, ohne ein Image zu bauen, denn der Ordner wird nur eingebunden. Mit Docker schreibst du docker statt podman."
     },
     "brew": {
-      "label": "Homebrew für macOS und Linux, ab 0.2.0",
-      "hint": "Damit läuft der Server ohne Container. Eine Binärdatei gibt es seit Version 0.2.0."
+      "label": "Homebrew, ab Version 0.2.0",
+      "hint": "Damit läuft der Server unter macOS und Linux ohne Container. Eine Binärdatei gibt es seit Version 0.2.0."
     }
   },
   "how": {
