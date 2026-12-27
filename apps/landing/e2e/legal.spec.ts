@@ -3,6 +3,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { siteStorage } from '../app/legal/text'
+import { watch } from './watch'
 
 // The server of this suite has an invented operator and the settings for a rented server,
 // Cloudflare and an own mail server.
@@ -19,28 +20,13 @@ const blocks = {
 const address = (locale: string, path: string) => new RegExp(`/${locale}${path}/?$`)
 const mail = { 'en-US': 'mail server that we operate', 'de-DE': 'Mailserver verarbeitet' }
 
-/** Collects everything that must not happen while a page is used. */
-async function watch(page: Page): Promise<string[]> {
-  const problems: string[] = []
-  page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') problems.push(message.text())
-  })
-  page.on('pageerror', (error) => problems.push(error.message))
-  await page.addInitScript(() => {
-    document.addEventListener('securitypolicyviolation', (event) => {
-      console.error(`CSP violation: ${event.violatedDirective} ${event.blockedURI}`)
-    })
-  })
-  return problems
-}
-
 /** The page has hydrated: the menu of the language opens only then. */
 async function hydrated(page: Page) {
   await expect(async () => {
     await page.getByRole('banner').getByRole('button', { name: /^(Language|Sprache)/ }).click()
     await expect(page.getByRole('menuitemradio').first()).toBeVisible({ timeout: 1000 })
   }).toPass({ timeout: 15_000 })
-  await page.keyboard.press('Escape')
+  await page.getByRole('menuitemradio').first().press('Escape')
   // The menu fades out after Escape and stays in the page, outside the landmarks, until then.
   await expect(page.getByRole('menuitemradio')).toHaveCount(0)
 }
@@ -78,23 +64,27 @@ for (const locale of locales) {
 for (const locale of locales) {
   for (const colorScheme of ['light', 'dark'] as const) {
     for (const width of [390, 820, 1440]) {
-      test(`every page loads cleanly in ${locale}, ${colorScheme}, at ${width} pixels`, async ({ page }) => {
-        const problems = await watch(page)
-        await page.emulateMedia({ colorScheme })
-        await page.setViewportSize({ width, height: 900 })
+      test(`every page loads cleanly in ${locale}, ${colorScheme}, at ${width} pixels`, async ({ context, baseURL }) => {
         for (const path of ['', '/imprint', '/privacy']) {
+          const page = await context.newPage()
+          const problems = await watch(page, baseURL)
+          await page.emulateMedia({ colorScheme })
+          await page.setViewportSize({ width, height: 900 })
           await page.goto(`/${locale}${path}`)
           await hydrated(page)
+          await page.waitForLoadState('networkidle')
           const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
           expect(sideways, `${path} scrolls sideways`).toBeLessThanOrEqual(0)
+          expect(problems).toEqual([])
+          await page.close()
         }
-        expect(problems).toEqual([])
       })
     }
   }
 }
 
-test('a visit stores no language, and a choice is kept without a cookie', async ({ page, context }) => {
+test('a visit stores no language, and a choice is kept without a cookie', async ({ page, context, baseURL }) => {
+  const problems = await watch(page, baseURL)
   await page.goto('/en-US')
   await hydrated(page)
   expect(await context.cookies()).toEqual([])
@@ -103,6 +93,9 @@ test('a visit stores no language, and a choice is kept without a cookie', async 
   await page.getByRole('button', { name: 'Language: English' }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
   await page.waitForURL(address('de-DE', ''))
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/gehärtetes Basis-Image/)
+  await page.waitForLoadState('networkidle')
+  expect(problems).toEqual([])
   expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe('de-DE')
   expect(await context.cookies()).toEqual([])
 
