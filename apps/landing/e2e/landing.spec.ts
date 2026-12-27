@@ -2,11 +2,22 @@
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { watch } from './watch'
 
 const locales = [
   { code: 'en-US', heading: /hardened base image/, docs: 'Documentation', language: /^Language/ },
   { code: 'de-DE', heading: /gehärtetes Basis-Image/, docs: 'Dokumentation', language: /^Sprache/ },
 ]
+
+test('the root loads and selects the English locale', async ({ page, baseURL }) => {
+  const problems = await watch(page, baseURL)
+  const response = await page.goto('/')
+  expect(response?.status()).toBe(200)
+  await page.waitForURL(/\/en-US\/?$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/hardened base image/)
+  await page.waitForLoadState('networkidle')
+  expect(problems).toEqual([])
+})
 
 for (const locale of locales) {
   test.describe(locale.code, () => {
@@ -19,8 +30,25 @@ for (const locale of locales) {
       expect(result.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([])
     })
 
-    test('has the header in the order of the skill', async ({ page }) => {
-      await page.goto(`/${locale.code}`)
+    test('serves the policy, metadata and ordered header', async ({ page, baseURL }) => {
+      const problems = await watch(page, baseURL)
+      const path = `/${locale.code}`
+      const response = await page.goto(path, { waitUntil: 'networkidle' })
+      expect(response?.status()).toBe(200)
+      const policy = response?.headers()['content-security-policy'] ?? ''
+      const sources = policy.split(';').map((part) => part.trim().split(/\s+/)).find(([name]) => name === 'script-src')
+      expect(sources).toContain("'self'")
+      expect(sources).toContainEqual(expect.stringMatching(/^'sha256-[A-Za-z0-9+/]{43}='$/))
+
+      const url = new URL(path, baseURL).href
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', url)
+      const data = await page.locator('script[type="application/ld+json"]').textContent()
+      expect(data).not.toContain('__ss_')
+      const graph = JSON.parse(data ?? '')['@graph'] as { url: string }[]
+      expect(Array.isArray(graph)).toBe(true)
+      expect(graph.length).toBeGreaterThan(0)
+      for (const entry of graph) expect(entry.url).toBe(url)
+
       const header = page.getByRole('banner')
       const names = await header.getByRole('link').or(header.getByRole('button')).allTextContents()
       expect(names.length).toBeGreaterThanOrEqual(3)
@@ -31,6 +59,7 @@ for (const locale of locales) {
         'href',
         'https://github.com/example/static-server',
       )
+      expect(problems).toEqual([])
     })
 
     test('links to the imprint and not to a privacy policy that is not set', async ({ page }) => {
@@ -45,7 +74,8 @@ for (const locale of locales) {
   })
 }
 
-test('the color mode control switches to dark and keeps the choice', async ({ page }) => {
+test('the color mode control switches to dark and keeps the choice', async ({ page, baseURL }) => {
+  const problems = await watch(page, baseURL)
   await page.goto('/en-US')
   // The page is prerendered, so a click before the page has loaded opens nothing: try again until it does.
   await expect(async () => {
@@ -54,6 +84,9 @@ test('the color mode control switches to dark and keeps the choice', async ({ pa
   }).toPass({ timeout: 15_000 })
   await page.getByRole('menuitemradio', { name: 'Dark' }).click()
   await expect(page.locator('html.dark')).toHaveCount(1)
+  await expect(page.getByRole('menuitemradio')).toHaveCount(0)
+  await page.waitForLoadState('networkidle')
+  expect(problems).toEqual([])
   await page.reload()
   await expect(page.locator('html.dark')).toHaveCount(1)
 })
@@ -83,10 +116,30 @@ test('the comparison section links to the page of the documentation', async ({ p
   )
 })
 
-test('an unknown address answers 404 with the page of the site', async ({ page }) => {
-  const response = await page.goto('/no-such-page')
+test('an unknown address answers 404 with the page of the site', async ({ page, baseURL }) => {
+  const missing = new URL('/no-such-page', baseURL)
+  const problems = await watch(page, baseURL, (message) => {
+    const source = message.location().url
+    if (source === missing.href) {
+      return message.text() === 'Failed to load resource: the server responded with a status of 404 (Not Found)'
+    }
+    return page.url() === missing.href && source.startsWith(`${missing.origin}/_nuxt/`) && message.text() === '[NUXT_E1005]'
+  })
+  const response = await page.goto(missing.href)
   expect(response?.status()).toBe(404)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  const banner = page.getByRole('banner')
+  const options = page.getByRole('menuitemradio')
+  for (const name of [/^(Language|Sprache)/, /^(Theme|Darstellung)/]) {
+    await expect(async () => {
+      await banner.getByRole('button', { name }).click()
+      await expect(options.first()).toBeVisible({ timeout: 1000 })
+    }).toPass({ timeout: 15_000 })
+    await options.first().press('Escape')
+    await expect(options).toHaveCount(0)
+  }
+  await page.waitForLoadState('networkidle')
+  expect(problems).toEqual([])
 })
 
 // No text may be cut off: a code block wraps its long lines, and the page never scrolls sideways.
