@@ -41,6 +41,8 @@ async function hydrated(page: Page) {
     await expect(page.getByRole('menuitemradio').first()).toBeVisible({ timeout: 1000 })
   }).toPass({ timeout: 15_000 })
   await page.keyboard.press('Escape')
+  // The menu fades out after Escape and stays in the page, outside the landmarks, until then.
+  await expect(page.getByRole('menuitemradio')).toHaveCount(0)
 }
 
 for (const locale of locales) {
