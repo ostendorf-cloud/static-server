@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.4.2](https://github.com/ostendorf-cloud/static-server/compare/v0.4.1...v0.4.2) (2026-12-27)
+
+### Performance
+
+- **server:** hold each file once and free the memory of the start ([#68](https://github.com/ostendorf-cloud/static-server/pull/68))
+
 ## [v0.4.1](https://github.com/ostendorf-cloud/static-server/compare/v0.4.0...v0.4.1) (2026-12-26)
 
 ### Bug Fixes
