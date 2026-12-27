@@ -36,7 +36,7 @@ helm install static-server oci://ghcr.io/ostendorf-cloud/charts/static-server \
 | docs.podSecurityContext | object | `{}` | Security context of the pod. It applies only when `hardeningEnabled` is `false`. |
 | docs.publicUrl | string | `""` | Public address of the site with its path, without a trailing slash, for example `https://example.com/docs`. Canonical links, the sitemap and `robots.txt` carry it. Empty builds it from `ingressHost`, `ingressPath` and `ingressTlsSecret`, and without a host the image keeps its default. |
 | docs.replicaCount | int | `1` | Number of pods. |
-| docs.resources | object | `{}` | Resources of the container. Empty means none are set. For example `{requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}`. |
+| docs.resources | object | `{}` | Resources of the container. Empty means none are set. For example `{requests: {cpu: 10m, memory: 48Mi}, limits: {memory: 96Mi}}`. |
 | docs.securityContext | object | `{}` | Security context of the container. It applies only when `hardeningEnabled` is `false`. |
 | docs.tlsSecretName | string | `""` | Name of a TLS Secret that the pod mounts, so the server itself speaks TLS 1.3. Empty means plain HTTP, for a proxy in front. |
 | docs.tlsServerName | string | `""` | Name in the certificate of `tlsSecretName`, for `helm test`. The test pod requests the Service by its own name and checks the certificate against this name. Empty means `ingressHost`, and without a host the name of the Service. |

@@ -24,6 +24,7 @@ license: Apache-2.0
 - Set `runtime_config.path: /config.json` and list the settings in `runtime_config.variables`. Neither has a default.
 - A variable that is not set is missing in the file. The app validates what it loads.
 - The app loads `config.json` relative to its base path, before it starts.
+- Set the memory limit to 2 × `bytes` of the log line `site loaded` + 32 MiB.
 
 ## Placeholders
 
