@@ -49,9 +49,26 @@ func (n *node) Sys() any                   { return nil }
 func (n *node) Type() fs.FileMode          { return n.mode.Type() }
 func (n *node) Info() (fs.FileInfo, error) { return n, nil }
 
-// FS is a copy of a directory tree in memory. It never changes after Copy.
+// FS is a copy of a directory tree in memory. After Copy only Release changes it.
 type FS struct {
 	nodes map[string]*node
+	files int
+	bytes int64
+}
+
+// Size returns the number of regular files that Copy read, and their bytes. Release does not
+// change it.
+func (m *FS) Size() (files int, bytes int64) { return m.files, m.bytes }
+
+// Release gives back the content of regular files that nobody reads any more. Such a file stays
+// in the tree and is empty. A name that is no regular file is left alone. It must not run while
+// another goroutine reads the copy.
+func (m *FS) Release(names ...string) {
+	for _, name := range names {
+		if n := m.nodes[name]; n != nil && n.mode.IsRegular() {
+			n.data = nil
+		}
+	}
 }
 
 // Copy reads the files, directories and links below fsys into memory. A link is copied as a
@@ -100,6 +117,7 @@ func Copy(fsys fs.FS, maxBytes int64, skip func(name string) bool) (*FS, error) 
 			}
 			n.data = data
 			total += int64(len(data))
+			m.files++
 		case !d.IsDir():
 			// A device, a pipe or a socket is no part of a site.
 			return nil
@@ -115,6 +133,7 @@ func Copy(fsys fs.FS, maxBytes int64, skip func(name string) bool) (*FS, error) 
 	for _, n := range m.nodes {
 		slices.SortFunc(n.children, func(a, b *node) int { return strings.Compare(a.name, b.name) })
 	}
+	m.bytes = total
 	return m, nil
 }
 

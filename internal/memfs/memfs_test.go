@@ -201,3 +201,44 @@ func TestTheCopyHasBounds(t *testing.T) {
 		t.Errorf("more entries than the bound: %v", err)
 	}
 }
+
+func TestSizeCountsTheRegularFiles(t *testing.T) {
+	t.Parallel()
+	dir, _ := tree(t)
+	files := copyOf(t, dir, func(name string) bool { return strings.HasPrefix(filepath.Base(name), ".") })
+	// index.html, docs/page.html and docs/deep/a.txt, without links, folders and skipped names.
+	want := int64(len("<p>home</p>") + len("<p>page</p>") + len("a"))
+	if count, size := files.Size(); count != 3 || size != want {
+		t.Errorf("Size = %d files, %d bytes, want 3 and %d", count, size, want)
+	}
+}
+
+func TestReleaseEmptiesOnlyRegularFiles(t *testing.T) {
+	t.Parallel()
+	files, err := memfs.Copy(fstest.MapFS{
+		"a.txt": {Data: []byte("aaa")}, "docs/b.txt": {Data: []byte("bb")}, "kept.txt": {Data: []byte("k")},
+		"link": {Data: []byte("kept.txt"), Mode: fs.ModeSymlink},
+	}, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count, size := files.Size()
+	files.Release("a.txt", "link", "docs", "unknown")
+	if data, err := fs.ReadFile(files, "a.txt"); err != nil || len(data) != 0 {
+		t.Errorf("a released file reads %q, %v, want an empty file", data, err)
+	}
+	if target, err := fs.ReadLink(files, "link"); err != nil || target != "kept.txt" {
+		t.Errorf("ReadLink(link) = %q, %v", target, err)
+	}
+	for name, want := range map[string]string{"link": "k", "kept.txt": "k", "docs/b.txt": "bb"} {
+		if data, err := fs.ReadFile(files, name); err != nil || string(data) != want {
+			t.Errorf("ReadFile(%s) = %q, %v, want %q", name, data, err, want)
+		}
+	}
+	if entries, err := fs.ReadDir(files, "docs"); err != nil || len(entries) != 1 {
+		t.Errorf("ReadDir(docs) = %v, %v", entries, err)
+	}
+	if nowCount, nowSize := files.Size(); nowCount != count || nowSize != size {
+		t.Errorf("Size after Release = %d, %d, want %d, %d", nowCount, nowSize, count, size)
+	}
+}
