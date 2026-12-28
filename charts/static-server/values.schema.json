@@ -222,6 +222,15 @@
         "resources": {
           "type": "object"
         },
+        "languageStarts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "defaultLanguage": {
+          "type": "string"
+        },
         "extraEnv": {
           "type": "array",
           "items": {
@@ -360,6 +369,15 @@
         },
         "resources": {
           "type": "object"
+        },
+        "languageStarts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "defaultLanguage": {
+          "type": "string"
         },
         "extraEnv": {
           "type": "array",

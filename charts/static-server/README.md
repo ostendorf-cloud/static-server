@@ -17,6 +17,7 @@ helm install static-server oci://ghcr.io/ostendorf-cloud/charts/static-server \
 |-----|------|---------|-------------|
 | docs.affinity | object | `{}` | Affinity. |
 | docs.behindTlsProxy | bool | `false` | A proxy ends TLS in front of the server. The server then sends `Strict-Transport-Security`. |
+| docs.defaultLanguage | string | `""` | Language key to use when no browser preference matches, for example en-US. |
 | docs.enabled | bool | `true` | Deploy the documentation. |
 | docs.extraEnv | list | `[]` | Extra environment variables of the container, as a list of Kubernetes `env` entries. A name that the chart sets itself, such as `STATIC_SERVER_PUBLIC_URL`, fails the install. The security context of the pod and of the container is fixed: read-only root file system, user 65532, no capabilities, no privilege escalation and seccomp `RuntimeDefault`. |
 | docs.hardeningEnabled | bool | `true` | Container hardening: user 65532 that is not root, read-only root file system, no capabilities, no privilege escalation and seccomp `RuntimeDefault`. Turn it off only when your platform needs other settings, for example a user that it assigns. With it off the chart sets no security context of its own and `podSecurityContext` and `securityContext` apply. With it on they must be empty, and the schema rejects any other value. |
@@ -28,6 +29,7 @@ helm install static-server oci://ghcr.io/ostendorf-cloud/charts/static-server \
 | docs.ingressHost | string | `""` | Host of the Ingress and the HTTPRoute. Empty means the component has no route. |
 | docs.ingressPath | string | `""` | Path prefix of the component on its host. Empty means the root of the host. The path must also be the path in `publicUrl`. |
 | docs.ingressTlsSecret | string | `""` | Name of the TLS Secret of the Ingress. A Secret of the type `kubernetes.io/tls`. |
+| docs.languageStarts | object | `{}` | Map each language tag to a start path without the base path. Set defaultLanguage too. An empty map and an empty default turn off the redirect. |
 | docs.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error`. |
 | docs.metricsEnabled | bool | `false` | Turn on the Prometheus endpoint of the server, with a Service of its own. The server binds the port to all addresses of the pod, because the Service reaches it through the pod address. It has no sign-in: with `networkPolicyEnabled` only the sources in `networkPolicyMetricsFrom` may reach it, and without a network policy keep the Service off the public network. |
 | docs.nodeSelector | object | `{}` | Node selector. |
@@ -51,6 +53,7 @@ helm install static-server oci://ghcr.io/ostendorf-cloud/charts/static-server \
 | ingressEnabled | bool | `false` | Create Ingresses for the components that have a host. |
 | landing.affinity | object | `{}` | Affinity. |
 | landing.behindTlsProxy | bool | `false` | A proxy ends TLS in front of the server. The server then sends `Strict-Transport-Security`. |
+| landing.defaultLanguage | string | `""` | Language key to use when no browser preference matches, for example en-US. |
 | landing.docsUrl | string | `""` | Address of the documentation, for those links. Empty means the address of the enabled `docs` component, and no link when that is off. |
 | landing.enabled | bool | `true` | Deploy the landing page. |
 | landing.extraEnv | list | `[]` | Extra environment variables of the container, as a list of Kubernetes `env` entries. A name that the chart sets itself, any `STATIC_SERVER_` name except `STATIC_SERVER_VAR_*`, and `GODEBUG` fail the install. Use the values of the chart for these settings. |
@@ -63,6 +66,7 @@ helm install static-server oci://ghcr.io/ostendorf-cloud/charts/static-server \
 | landing.ingressHost | string | `""` | Host of the Ingress and the HTTPRoute. Empty means the component has no route. |
 | landing.ingressPath | string | `""` | Path prefix of the component on its host. Empty means the root of the host. The path must also be the path in `publicUrl`. |
 | landing.ingressTlsSecret | string | `""` | Name of the TLS Secret of the Ingress. A Secret of the type `kubernetes.io/tls`. |
+| landing.languageStarts | object | `{}` | Map each language tag to a start path without the base path. Set defaultLanguage too. An empty map and an empty default turn off the redirect. |
 | landing.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error`. |
 | landing.metricsEnabled | bool | `false` | Turn on the Prometheus endpoint of the server, with a Service of its own. The server binds the port to all addresses of the pod, because the Service reaches it through the pod address. It has no sign-in: with `networkPolicyEnabled` only the sources in `networkPolicyMetricsFrom` may reach it, and without a network policy keep the Service off the public network. |
 | landing.nodeSelector | object | `{}` | Node selector. |
