@@ -198,6 +198,17 @@ describe('landing copy', () => {
     ['en-US', 'Build {product} from source.', 'Build'],
     ['de-DE', 'Aus dem Quellcode kompilieren.', 'Aus dem Quellcode'],
     ['de-DE', '{product} selbst bauen.', '{product} selbst bauen'],
+    ['en-US', 'Install from source.', 'Install'],
+    ['en-US', 'Build the image from source.', 'Build'],
+    ['en-US', 'Compile the binary yourself.', 'Compile'],
+    ['en-US', 'Building the server takes a minute.', 'Building'],
+    ['en-US', 'Compiling the base image takes a minute.', 'Compiling'],
+    ['de-DE', 'Kompiliere die Binärdatei selbst.', 'Kompiliere'],
+    ['de-DE', '{product} aus dem Quellcode installieren.', '{product}'],
+    ['de-DE', 'Installiere aus dem Quellcode.', 'Installiere'],
+    ['de-DE', 'Das Basis-Image selbst bauen.', 'Basis-Image'],
+    ['de-DE', 'Beim Kompilieren der Binärdatei.', 'Kompilieren'],
+    ['de-DE', 'Beim Bauen des Servers.', 'Bauen'],
     ['en-US', 'Compile from the source code.', 'Compile'],
   ])('reports %s and the key for %s', (name, text, violation) => {
     const messages = flatten({ hero: { lead: text } })
@@ -211,11 +222,20 @@ describe('landing copy', () => {
   it.each([
     'Build your site image with ghcr.io/ostendorf-cloud/static-server:0.1.0.',
     'Build your site from source.',
-    'Baue deine Website mit {product}.',
+    'Your build server serves it.',
+    'static-server healthcheck',
     'static-server check and static-server serve use static-server.yaml.',
     'https://github.com/ostendorf-cloud/static-server',
     'promise, tasks, multitasking',
   ])('allows %s', (text) => {
     expect(checkCopy({ name: 'en-US', messages: { lead: text } })).toEqual([])
+  })
+
+  it.each([
+    'Baue deine Website mit {product}.',
+    'Baue deine Website aus dem Quellcode.',
+    'Deine Website aus dem Quellcode bauen.',
+  ])('allows %s', (text) => {
+    expect(checkCopy({ name: 'de-DE', messages: { lead: text } })).toEqual([])
   })
 })

@@ -56,17 +56,25 @@ const technical = [
   /\bghcr\.io\/ostendorf-cloud\/static-server\b/g,
   /\bostendorf-cloud\/tap\/static-server\b/g,
   /"\/static-server", "check"/g,
-  /\bstatic-server(?:\.yaml| (?:check|serve))\b/g,
+  /\bstatic-server(?:\.yaml| (?:check|serve|healthcheck))\b/g,
 ]
+
+const productEn = /(?:static server\b|\{product\}|server\b|binary\b|base image\b)(?![- ]image)/.source
+const productDe = /(?:static server\b|\{product\}|servers?\b|Binärdatei\b|Basis-Images?\b)(?![- ]image)/.source
+const buildDe = /(?:bau|kompilier)(?:e|en|st|t)?/.source
+const sourceDe = /aus (?:dem |den )?(?:Quellcode|Quelltext|Quellen|Source[ -]?Code)\b/.source
 
 const forbidden = [
   /\bstatic-server\b/i,
   /\b(?:mise|task)\b/i,
-  /\b(?:build(?:ing)?|built|compil(?:e|ing|ed))\s+(?:(?:the )?(?:static server|\{product\}|server|binary|it|yourself)\s+)?from (?:the )?source(?: code|s)?\b/i,
   /\bsource[- ]builds?\b/i,
-  /\baus (?:dem |den )?(?:Quellcode|Quelltext|Quellen|Source[ -]?Code)\b/i,
-  /\b(?:build|compile|baue?|kompiliere?) (?:the |den )?(?:static server\b|\{product\}|server\b)(?![- ]image)/i,
-  /(?:static server|\{product\}|\bserver) (?:selbst )?(?:bauen|kompilieren)\b/i,
+  /\b(?:build(?:ing)?|built|compil(?:e|ing|ed)|install(?:ing|ed)?)\s+(?:(?:the )?(?:static server|\{product\}|server|binary|(?:base )?image|it|yourself)\s+)?from (?:the )?source(?: code|s)?\b/i,
+  // "Build server" can name the machine that builds a site.
+  new RegExp(String.raw`\b(?:build (?!server\b)|building |compil(?:e|ing) )(?:the )?${productEn}`, 'i'),
+  new RegExp(String.raw`\b${buildDe} (?:(?:den|die|das|der|des) )?${productDe}`, 'i'),
+  new RegExp(String.raw`(?<!\w)${productDe} (?:selbst )?(?:bauen|kompilieren)\b`, 'i'),
+  // A site can also be built "aus dem Quellcode". Check what precedes the phrase.
+  new RegExp(String.raw`(?:^|[.!?:]\s*|\b${buildDe} |\binstallier(?:e|en|st|t)? |${productDe} )${sourceDe}`, 'im'),
 ]
 
 export function checkCopy(locale: Locale): Finding[] {
