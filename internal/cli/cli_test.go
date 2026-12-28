@@ -268,3 +268,17 @@ func TestCheckCanRefuseSourceMaps(t *testing.T) {
 		t.Errorf("the option belongs to check only: exit code %d", code)
 	}
 }
+
+func TestInvalidLanguageStart(t *testing.T) {
+	t.Parallel()
+	for _, cmd := range []string{"serve", "check"} {
+		t.Run(cmd, func(t *testing.T) {
+			t.Parallel()
+			env := site(t, "", map[string]string{"index.html": "home"}, "STATIC_SERVER_LANGUAGE_STARTS=en=/", "STATIC_SERVER_DEFAULT_LANGUAGE=en")
+			code, _, stderr := run(t.Context(), t, env, cmd)
+			if code == 0 || !strings.Contains(stderr, "STATIC_SERVER_LANGUAGE_STARTS: expected a plain path") {
+				t.Errorf("exit %d: %s", code, stderr)
+			}
+		})
+	}
+}
