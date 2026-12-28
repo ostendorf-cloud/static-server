@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { setup } from '../content/snippets.ts'
-import { locales } from '../shared/settings.ts'
+import { locales, product } from '../shared/settings.ts'
 import { ogHeight, ogName, ogWidth } from '../shared/og.ts'
 
 const outDir = fileURLToPath(new URL('../public/og', import.meta.url))
@@ -58,7 +58,7 @@ function svg(title: string): string {
 <rect x="72" y="62" width="40" height="16" rx="4" fill="none" stroke="${accent}" stroke-width="4"/>
 <rect x="72" y="84" width="40" height="16" rx="4" fill="${accent}" stroke="${accent}" stroke-width="4"/>
 <circle cx="82" cy="92" r="2.6" fill="${background}"/>
-<text x="130" y="92" font-size="32" font-weight="700" fill="${accent}">static-server</text>
+<text x="130" y="92" font-size="32" font-weight="700" fill="${accent}">${product}</text>
 ${titleLines}
 <rect x="72" y="372" width="1056" height="216" rx="16" fill="${panel}"/>
 ${code}

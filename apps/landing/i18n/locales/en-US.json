@@ -1,7 +1,4 @@
 {
-  "app": {
-    "name": "static-server"
-  },
   "a11y": {
     "skip": "Skip to the content"
   },
@@ -19,18 +16,18 @@
     "done": "Copied"
   },
   "meta": {
-    "title": "static-server: a base image for static sites and single page apps",
+    "title": "{product}: a base image for static sites and single page apps",
     "description": "A container base image that serves your built site from scratch as a non-root user. At start it writes the base path and your values into the files and sets a content security policy with hashes. Apache-2.0."
   },
   "nav": {
     "label": "Main",
-    "home": "static-server, to the top of the page",
+    "home": "{product}, to the top of the page",
     "docs": "Documentation",
     "repository": "Source repository on GitHub"
   },
   "hero": {
     "title": "A hardened base image for static sites",
-    "lead": "Build your site once. At start, static-server writes the base path and your values into the files and serves them with a content security policy that needs no unsafe-inline.",
+    "lead": "Build your site once. At start, {product} writes the base path and your values into the files and serves them with a content security policy that needs no unsafe-inline.",
     "start": "Read the documentation",
     "compare": "Compare",
     "source": "View the source",
@@ -38,7 +35,7 @@
     "windowTitle": "An example site: its manifest and the output of the server",
     "manifestTitle": "static-server.yaml",
     "terminalTitle": "Terminal",
-    "pictureAlt": "The manifest of an example site next to the output of static-server when it checks and starts the site"
+    "pictureAlt": "The manifest of an example site next to the output of {product} when it checks and starts the site"
   },
   "install": {
     "label": "How to use it",
@@ -126,14 +123,14 @@
   },
   "compare": {
     "eyebrow": "Comparison",
-    "title": "Next to nginx, Caddy and static-web-server",
-    "text": "The documentation compares static-server with nginx, Caddy, static-web-server and goStatic, row by row, with a source for every cell. It also says when one of the others is the better choice, for example for a reverse proxy or automatic certificates.",
+    "title": "{product}, nginx, Caddy and others",
+    "text": "The documentation compares {product} with nginx, Caddy, static-web-server and goStatic, row by row, with a source for every cell. It also says when one of the others is the better choice, for example for a reverse proxy or automatic certificates.",
     "link": "Read the comparison"
   },
   "license": {
     "eyebrow": "License",
     "title": "Apache-2.0",
-    "text": "Use it, change it and ship it in your own images. The source, the checks and the release workflow are in the repository.",
+    "text": "Use {product}, change it and ship it in your own images. The source, the checks and the release workflow are in the repository.",
     "reportTitle": "Report a vulnerability",
     "reportText": "Write to security{'@'}ostendorf.cloud. Please do not open a public issue.",
     "reportLink": "Send an email",
@@ -152,11 +149,11 @@
   },
   "imprint": {
     "title": "Imprint",
-    "description": "Who runs this website of static-server and how to get in touch."
+    "description": "Who runs the {product} website and how to get in touch."
   },
   "privacy": {
     "title": "Privacy policy",
-    "description": "Which data this website and the documentation of static-server process, what your browser stores and which rights you have."
+    "description": "Which data this website and the {product} documentation process, what your browser stores and which rights you have."
   },
   "legal": {
     "missing": "No operator data is set for this installation."

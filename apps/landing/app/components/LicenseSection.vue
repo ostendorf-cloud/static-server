@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/settings'
 import { FileText, Mail } from '@lucide/vue'
 
 // The license and how to report a vulnerability.
@@ -17,7 +18,7 @@ const links = useSiteLinks()
           :eyebrow="t('license.eyebrow')"
           :icon="FileText"
           :title="t('license.title')"
-          :intro="t('license.text')"
+          :intro="t('license.text', { product })"
         />
         <div v-for="href in links.repository" :key="href" :data-ss-any="href" class="mt-8">
           <UiButton as-child variant="outline">

@@ -16,6 +16,7 @@ export type FindingKind =
   | 'undefined-key'
   | 'family'
   | 'fixed-text'
+  | 'copy'
 
 export interface Finding {
   kind: FindingKind
@@ -47,6 +48,37 @@ export function pluralForms(text: string): number {
 export interface Locale {
   name: string
   messages: Record<string, string>
+}
+
+// Strip only the technical reference, so prose beside it is still checked.
+const technical = [
+  /https?:\/\/[^\s<>"'()]+/g,
+  /\bghcr\.io\/ostendorf-cloud\/static-server\b/g,
+  /\bostendorf-cloud\/tap\/static-server\b/g,
+  /"\/static-server", "check"/g,
+  /\bstatic-server(?:\.yaml| (?:check|serve))\b/g,
+]
+
+const forbidden = [
+  /\bstatic-server\b/i,
+  /\b(?:mise|task)\b/i,
+  /\b(?:build(?:ing)?|built|compil(?:e|ing|ed))\s+(?:(?:the )?(?:static server|\{product\}|server|binary|it|yourself)\s+)?from (?:the )?source(?: code|s)?\b/i,
+  /\bsource[- ]builds?\b/i,
+  /\baus (?:dem |den )?(?:Quellcode|Quelltext|Quellen|Source[ -]?Code)\b/i,
+  /\b(?:build|compile|baue?|kompiliere?) (?:the |den )?(?:static server\b|\{product\}|server\b)(?![- ]image)/i,
+  /(?:static server|\{product\}|\bserver) (?:selbst )?(?:bauen|kompilieren)\b/i,
+]
+
+export function checkCopy(locale: Locale): Finding[] {
+  const findings: Finding[] = []
+  for (const [key, text] of Object.entries(locale.messages)) {
+    const prose = technical.reduce((value, pattern) => value.replace(pattern, ' '), text)
+    for (const pattern of forbidden) {
+      const match = pattern.exec(prose)
+      if (match) findings.push({ kind: 'copy', where: locale.name, detail: `${key}: ${match[0]}` })
+    }
+  }
+  return findings
 }
 
 /**

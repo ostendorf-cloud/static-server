@@ -1,3 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-export default defineEventHandler((event) => languageStartPage(event, 'static-server'))
+import { product } from '../../shared/settings'
+
+export default defineEventHandler((event) => languageStartPage(event, product))

@@ -27,6 +27,7 @@ describe('buildHead', () => {
     expect(head.htmlAttrs).toEqual({ lang: 'de-DE' })
     expect(head.title).toBe('Titel')
     expect(head.meta).toContainEqual({ name: 'description', content: 'Beschreibung' })
+    expect(head.meta).toContainEqual({ property: 'og:site_name', content: 'Static Server' })
     expect(head.meta).toContainEqual({ property: 'og:locale', content: 'de_DE' })
     expect(head.meta).toContainEqual({ property: 'og:locale:alternate', content: 'en_US' })
     expect(head.meta).toContainEqual({ property: 'og:url', content: 'https://example.com/de-DE' })
@@ -69,12 +70,13 @@ describe('structured data', () => {
     const [site, software] = data['@graph']
     expect(site).toMatchObject({
       '@type': 'WebSite',
+      name: 'Static Server',
       url: 'https://example.com/de-DE',
       inLanguage: 'de-DE',
     })
     expect(software).toMatchObject({
       '@type': 'SoftwareApplication',
-      name: 'static-server',
+      name: 'Static Server',
       description: 'Beschreibung',
       url: 'https://example.com/de-DE',
       image: image.url,

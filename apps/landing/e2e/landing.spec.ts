@@ -2,6 +2,8 @@
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
+import { expectSiteCopy } from './copy'
+import { ways } from '../content/snippets'
 import { watch } from './watch'
 
 const locales = [
@@ -13,6 +15,7 @@ test('the root loads and selects the English locale', async ({ page, baseURL }) 
   const problems = await watch(page, baseURL)
   const response = await page.goto('/')
   expect(response?.status()).toBe(200)
+  expect(await (await page.request.get('/')).text()).toContain('<title>Static Server</title>')
   await page.waitForURL(/\/en-US\/?$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/hardened base image/)
   await page.waitForLoadState('networkidle')
@@ -21,6 +24,21 @@ test('the root loads and selects the English locale', async ({ page, baseURL }) 
 
 for (const locale of locales) {
   test.describe(locale.code, () => {
+    test('keeps every install and site example free of contributor instructions', async ({ page }) => {
+      await page.goto(`/${locale.code}`, { waitUntil: 'networkidle' })
+      await expect(page).toHaveTitle(/^Static Server: /)
+      for (const way of ways) {
+        await page.locator('#install-way').selectOption(way)
+        const tabs = page.getByRole('tab')
+        await expect(tabs).toHaveCount(2)
+        for (const tab of await tabs.all()) {
+          await tab.click()
+          await expect(tab).toHaveAttribute('data-state', 'active')
+          await expectSiteCopy(page, locale.code)
+        }
+      }
+    })
+
     test('shows the headline, the picture and no accessibility finding', async ({ page }) => {
       await page.goto(`/${locale.code}`)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(locale.heading)
@@ -47,6 +65,7 @@ for (const locale of locales) {
       const graph = JSON.parse(data ?? '')['@graph'] as { url: string }[]
       expect(Array.isArray(graph)).toBe(true)
       expect(graph.length).toBeGreaterThan(0)
+      expect(graph).toMatchObject([{ name: 'Static Server' }, { name: 'Static Server' }])
       for (const entry of graph) expect(entry.url).toBe(url)
 
       const header = page.getByRole('banner')

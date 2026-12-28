@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   checkFamilies,
+  checkCopy,
   compareLocales,
   findCalledKeys,
   findFixedText,
@@ -185,5 +186,36 @@ describe('findFixedText', () => {
 
   it('allows marks without letters', () => {
     expect(findFixedText('A.vue', wrap('<p>#{{ n }} · {{ m }}</p>'))).toEqual([])
+  })
+})
+
+describe('landing copy', () => {
+  it.each([
+    ['en-US', 'Use static-server.yaml with (Static-Server).', 'Static-Server'],
+    ['de-DE', 'static-server check prüft „static-server“.', 'static-server'],
+    ['en-US', 'Install MiSe!', 'MiSe'],
+    ['de-DE', 'Führe Task aus.', 'Task'],
+    ['en-US', 'Build {product} from source.', 'Build'],
+    ['de-DE', 'Aus dem Quellcode kompilieren.', 'Aus dem Quellcode'],
+    ['de-DE', '{product} selbst bauen.', '{product} selbst bauen'],
+    ['en-US', 'Compile from the source code.', 'Compile'],
+  ])('reports %s and the key for %s', (name, text, violation) => {
+    const messages = flatten({ hero: { lead: text } })
+    expect(checkCopy({ name, messages })).toContainEqual({
+      kind: 'copy',
+      where: name,
+      detail: expect.stringContaining(`hero.lead: ${violation}`),
+    })
+  })
+
+  it.each([
+    'Build your site image with ghcr.io/ostendorf-cloud/static-server:0.1.0.',
+    'Build your site from source.',
+    'Baue deine Website mit {product}.',
+    'static-server check and static-server serve use static-server.yaml.',
+    'https://github.com/ostendorf-cloud/static-server',
+    'promise, tasks, multitasking',
+  ])('allows %s', (text) => {
+    expect(checkCopy({ name: 'en-US', messages: { lead: text } })).toEqual([])
   })
 })
