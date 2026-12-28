@@ -7,7 +7,7 @@
     { "id": "server", "label": { "en": "General web server features", "de": "Funktionen eines allgemeinen Webservers" } }
   ],
   "tools": [
-    { "id": "static-server", "name": "static-server", "url": "https://github.com/ostendorf-cloud/static-server" },
+    { "id": "static-server", "name": "Static Server", "url": "https://github.com/ostendorf-cloud/static-server" },
     { "id": "nginx", "name": "nginx", "url": "https://nginx.org/" },
     { "id": "caddy", "name": "Caddy", "url": "https://caddyserver.com/" },
     { "id": "sws", "name": "static-web-server", "url": "https://static-web-server.net/" },

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 apiVersion: v2
 name: static-server
-description: The landing page and the documentation of static-server, served by static-server.
+description: Static Server serves its landing page and documentation.
 type: application
 # The release sets version and appVersion to the release version.
 version: 0.4.2

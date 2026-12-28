@@ -3,7 +3,7 @@
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/wordmark-dark.svg">
-    <img src=".github/assets/wordmark.svg" alt="static-server" height="48">
+    <img src=".github/assets/wordmark.svg" alt="Static Server" height="48">
   </picture>
 </h1>
 
@@ -21,7 +21,7 @@
 
 ## ✨ What it is
 
-static-server is a container image that serves the built files of a website or a single page app. Your site image starts `FROM` it, copies your files and runs as it is.
+Static Server is a container image that serves the built files of a website or a single page app. Your site image starts `FROM` it, copies your files and runs as it is.
 
 ## 💡 Why use it
 
