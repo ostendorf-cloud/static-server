@@ -61,6 +61,9 @@ type Settings struct {
 	// PublicOrigin and BasePath are the two parts of PublicURL.
 	PublicOrigin string
 	BasePath     string
+	// LanguageStarts is sorted by lower-case tag. DefaultStart is the fallback path.
+	LanguageStarts []LanguageStart
+	DefaultStart   string
 	// Values holds every variable and every derived value by name. An unset one is "".
 	// The name "origin" holds the public origin.
 	Values map[string]string
@@ -196,6 +199,7 @@ func Load(m manifest.Manifest, env map[string]string, opts Options) (Settings, e
 		Revalidate:     m.Cache.Revalidate,
 		NoStore:        m.Cache.NoStore,
 	}
+	s.LanguageStarts, s.DefaultStart = r.languageStarts()
 	r.checkAddr("LISTEN_ADDR", s.ListenAddr)
 	if s.MetricsAddr != "" {
 		s.MetricsAddr = loopbackDefault(s.MetricsAddr)

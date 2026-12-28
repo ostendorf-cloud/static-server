@@ -268,3 +268,55 @@ func TestNoStorePrefixesAreCarriedOver(t *testing.T) {
 		t.Errorf("NoStore (-want +got):\n%s", diff)
 	}
 }
+
+func TestLanguageStarts(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, starts, def, reason string }{
+		{"disabled", "", "", ""},
+		{"blank", "  ", "  ", ""},
+		{"trimmed", " en-US=/en-US/,DE=/German ", " EN-us ", ""},
+		{"valid", "en-US=/en-US/,DE=/German", "EN-us", ""},
+		{"missing default", "de=/de", "", "set together"},
+		{"missing map", "", "de", "set together"},
+		{"unknown default", "de=/de", "en", "must name a key"},
+		{"invalid default", "de=/de", "*", "must name a key"},
+		{"pair", "de", "de", "language=path"},
+		{"empty", "de=/de,", "de", "language=path"},
+		{"no path", "de=", "de", "language=path"},
+		{"tag", "en_US=/en", "en", "invalid language tag"},
+		{"duplicate variant", "de-1901-1901=/de", "de-1901-1901", "invalid language tag"},
+		{"duplicate extension", "de-u-ca-gregory-U-nu-latn=/de", "de-u-ca-gregory-U-nu-latn", "invalid language tag"},
+		{"wildcard", "*=/en", "en", "invalid language tag"},
+		{"duplicate", "de=/de,DE=/other", "de", "duplicate language"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s, err := load(t, "", map[string]string{"LANGUAGE_STARTS": tc.starts, "DEFAULT_LANGUAGE": tc.def}, settings.Options{})
+			if tc.reason != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.reason) || !strings.Contains(err.Error(), "STATIC_SERVER_") {
+					t.Fatalf("want %q, got %v", tc.reason, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want []settings.LanguageStart
+			if strings.TrimSpace(tc.starts) != "" {
+				want = []settings.LanguageStart{{Tag: "de", Path: "/German"}, {Tag: "en-us", Path: "/en-US/"}}
+			}
+			if diff := cmp.Diff(want, s.LanguageStarts); diff != "" {
+				t.Error(diff)
+			}
+		})
+	}
+	for _, path := range []string{"/", "//host", "https://example.com", "relative", "/a/../b", "/./a", "/a//b", "/a//", "/a%20", "/a\\b", "/a\nb", "/a?q", "/a#x", "/a=b"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			_, err := load(t, "", map[string]string{"LANGUAGE_STARTS": "en=" + path, "DEFAULT_LANGUAGE": "en"}, settings.Options{})
+			if err == nil || !strings.Contains(err.Error(), "STATIC_SERVER_LANGUAGE_STARTS: expected a plain path") {
+				t.Errorf("path %q: %v", path, err)
+			}
+		})
+	}
+}

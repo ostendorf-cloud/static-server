@@ -126,7 +126,7 @@ seccompProfile:
 
 {{/* The variables the chart sets itself. extraEnv may not name one of them. */}}
 {{- define "static-server.ownedEnv" -}}
-STATIC_SERVER_LISTEN_ADDR STATIC_SERVER_PUBLIC_URL STATIC_SERVER_VAR_IMPRINT_URL STATIC_SERVER_VAR_PRIVACY_URL STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL STATIC_SERVER_VAR_DOCS_URL STATIC_SERVER_VAR_REPOSITORY_URL STATIC_SERVER_METRICS_LISTEN_ADDR STATIC_SERVER_TLS_CERT_FILE STATIC_SERVER_TLS_KEY_FILE STATIC_SERVER_BEHIND_TLS_PROXY STATIC_SERVER_LOG_LEVEL STATIC_SERVER_DIR STATIC_SERVER_MANIFEST STATIC_SERVER_MODE
+STATIC_SERVER_LISTEN_ADDR STATIC_SERVER_LANGUAGE_STARTS STATIC_SERVER_DEFAULT_LANGUAGE STATIC_SERVER_PUBLIC_URL STATIC_SERVER_VAR_IMPRINT_URL STATIC_SERVER_VAR_PRIVACY_URL STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL STATIC_SERVER_VAR_DOCS_URL STATIC_SERVER_VAR_REPOSITORY_URL STATIC_SERVER_METRICS_LISTEN_ADDR STATIC_SERVER_TLS_CERT_FILE STATIC_SERVER_TLS_KEY_FILE STATIC_SERVER_BEHIND_TLS_PROXY STATIC_SERVER_LOG_LEVEL STATIC_SERVER_DIR STATIC_SERVER_MANIFEST STATIC_SERVER_MODE
 {{- end }}
 
 {{/* Fails when extraEnv names a variable that the chart owns, any other setting of the server
@@ -150,6 +150,29 @@ Argument: dict "root" . "component" "landing" "values" <component values> */}}
 {{- with include "static-server.publicUrl" $values }}
 - name: STATIC_SERVER_PUBLIC_URL
   value: {{ . | quote }}
+{{- end }}
+{{- if ne (empty $values.languageStarts) (empty $values.defaultLanguage) }}
+{{- fail "set languageStarts and defaultLanguage together" }}
+{{- end }}
+{{- if $values.languageStarts }}
+{{- $pairs := list }}
+{{- $found := false }}
+{{- range $tag, $path := $values.languageStarts }}
+{{- if or (empty $tag) (empty $path) (regexMatch "[,=]" (cat $tag $path)) }}
+{{- fail "languageStarts requires nonempty tags and paths without commas or equals signs" }}
+{{- end }}
+{{- if eq (lower $tag) (lower $values.defaultLanguage) }}
+{{- $found = true }}
+{{- end }}
+{{- $pairs = append $pairs (printf "%s=%s" $tag $path) }}
+{{- end }}
+{{- if not $found }}
+{{- fail "defaultLanguage must name a key in languageStarts" }}
+{{- end }}
+- name: STATIC_SERVER_LANGUAGE_STARTS
+  value: {{ join "," $pairs | quote }}
+- name: STATIC_SERVER_DEFAULT_LANGUAGE
+  value: {{ $values.defaultLanguage | quote }}
 {{- end }}
 {{- /* The variables are always set, also to an empty value: an empty value removes the link that the image has by default. */}}
 - name: STATIC_SERVER_VAR_IMPRINT_URL

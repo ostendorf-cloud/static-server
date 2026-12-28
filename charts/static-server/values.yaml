@@ -119,6 +119,10 @@ landing:
   repositoryUrl: "https://github.com/ostendorf-cloud/static-server"
   # -- Resources of the container. Empty means none are set. For example `{requests: {cpu: 10m, memory: 16Mi}, limits: {memory: 64Mi}}`.
   resources: {}
+  # -- Map each language tag to a start path without the base path. Set defaultLanguage too. An empty map and an empty default turn off the redirect.
+  languageStarts: {}
+  # -- Language key to use when no browser preference matches, for example en-US.
+  defaultLanguage: ""
   # -- Extra environment variables of the container, as a list of Kubernetes `env` entries. A name that the chart sets itself, any `STATIC_SERVER_` name except `STATIC_SERVER_VAR_*`, and `GODEBUG` fail the install. Use the values of the chart for these settings.
   extraEnv: []
   # -- Annotations of the pod.
@@ -173,6 +177,10 @@ docs:
   logLevel: info
   # -- Resources of the container. Empty means none are set. For example `{requests: {cpu: 10m, memory: 48Mi}, limits: {memory: 96Mi}}`.
   resources: {}
+  # -- Map each language tag to a start path without the base path. Set defaultLanguage too. An empty map and an empty default turn off the redirect.
+  languageStarts: {}
+  # -- Language key to use when no browser preference matches, for example en-US.
+  defaultLanguage: ""
   # -- Extra environment variables of the container, as a list of Kubernetes `env` entries. A name that the chart sets itself, such as `STATIC_SERVER_PUBLIC_URL`, fails the install. The security context of the pod and of the container is fixed: read-only root file system, user 65532, no capabilities, no privilege escalation and seccomp `RuntimeDefault`.
   extraEnv: []
   # -- Annotations of the pod.

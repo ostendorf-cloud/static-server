@@ -57,6 +57,9 @@ func loggerFrom(ctx context.Context) *slog.Logger {
 type Options struct {
 	// BasePath is the path the site is served below, "" at the root of a host.
 	BasePath string
+	// LanguageStarts is sorted by lower-case tag. DefaultStart is the fallback path.
+	LanguageStarts []settings.LanguageStart
+	DefaultStart   string
 	// BehindTLSProxy sends Strict-Transport-Security on every answer.
 	BehindTLSProxy bool
 	// NoIndex sends X-Robots-Tag: noindex, nofollow on every answer.
@@ -80,6 +83,7 @@ type Options struct {
 // OptionsOf takes the options of the handler from the settings.
 func OptionsOf(s settings.Settings) Options {
 	return Options{
+		LanguageStarts: s.LanguageStarts, DefaultStart: s.DefaultStart,
 		BasePath: s.BasePath, BehindTLSProxy: s.BehindTLSProxy, NoIndex: s.NoIndex, Headers: s.Headers,
 		HSTSIncludeSubdomains: s.HSTSIncludeSubdomains, ResponseFloor: s.ResponseFloor, MinRate: s.MinRate,
 	}
@@ -102,6 +106,7 @@ func Handler(app *App, o Options, logger *slog.Logger, m *metrics.Metrics) http.
 			}
 			return
 		}
+		root := len(o.LanguageStarts) > 0 && r.URL.EscapedPath() == base+"/"
 		if base != "" {
 			switch {
 			case r.URL.Path == base:
@@ -124,6 +129,13 @@ func Handler(app *App, o Options, logger *slog.Logger, m *metrics.Metrics) http.
 				http.Error(w, "not found", http.StatusNotFound)
 				return
 			}
+		}
+		if root {
+			target := base + o.languageStart(r.Header.Values("Accept-Language")) + redirectQuery(r)
+			w.Header().Add("Vary", "Accept-Language")
+			w.Header().Set("Cache-Control", cacheNoStore)
+			http.Redirect(w, r, target, http.StatusTemporaryRedirect) //nolint:gosec // Only validated site paths can be selected.
+			return
 		}
 		app.ServeHTTP(w, r)
 	})
