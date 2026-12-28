@@ -30,7 +30,7 @@ license: Apache-2.0
 
 ## Placeholders
 
-- Prerender placeholders for addresses and the base path. Read [references/placeholders.md](references/placeholders.md) first.
+- Prerender placeholders for addresses and the base path. The server fills them in at startup. Read [references/placeholders.md](references/placeholders.md) first.
 - The operator sets `STATIC_SERVER_PUBLIC_URL` to the public address with its base path.
 
 ## Compressed files
