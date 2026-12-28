@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/settings'
 import { ArrowRight, Scale } from '@lucide/vue'
 
 // A short pointer. The comparison itself, with a source for every cell, is a page of the
@@ -14,8 +15,8 @@ const links = useSiteLinks()
       id="compare-title"
       :eyebrow="t('compare.eyebrow')"
       :icon="Scale"
-      :title="t('compare.title')"
-      :intro="t('compare.text')"
+      :title="t('compare.title', { product })"
+      :intro="t('compare.text', { product })"
     />
     <div v-for="href in links.compare" :key="href" :data-ss-any="href" class="mt-10 text-center">
       <UiButton as-child>

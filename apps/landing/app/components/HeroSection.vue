@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { product } from '../../shared/settings'
 import { ArrowRight } from '@lucide/vue'
 
 const { t } = useI18n()
@@ -11,7 +12,7 @@ const links = useSiteLinks()
     <div class="mx-auto max-w-3xl text-center">
       <h1 class="text-4xl font-semibold tracking-tighter text-balance sm:text-6xl">{{ t('hero.title') }}</h1>
       <p class="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground text-pretty sm:text-xl">
-        {{ t('hero.lead') }}
+        {{ t('hero.lead', { product }) }}
       </p>
       <div class="mt-9 flex flex-wrap items-center justify-center gap-3">
         <UiButton v-for="href in links.start" :key="href" as-child size="lg">

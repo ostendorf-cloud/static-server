@@ -3,6 +3,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { siteStorage } from '../app/legal/text'
+import { expectSiteCopy } from './copy'
 import { watch } from './watch'
 
 // The server of this suite has an invented operator and the settings for a rented server,
@@ -37,6 +38,8 @@ for (const locale of locales) {
       await page.goto(`/${locale}/${name}`)
       await hydrated(page)
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(titles[locale][name])
+      await expect(page).toHaveTitle(`${titles[locale][name]} | Static Server`)
+      expect(await expectSiteCopy(page, locale)).toContain('Static Server')
       await expect(page.getByRole('main').getByText('Example Operator').first()).toBeVisible()
       await expect(page.getByRole('main').getByRole('link', { name: 'legal@example.com' }).first()).toBeVisible()
       expect(await page.content()).not.toContain('__ss_')

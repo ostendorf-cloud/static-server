@@ -1,7 +1,4 @@
 {
-  "app": {
-    "name": "static-server"
-  },
   "a11y": {
     "skip": "Zum Inhalt springen"
   },
@@ -19,18 +16,18 @@
     "done": "Kopiert"
   },
   "meta": {
-    "title": "static-server: ein Basis-Image für statische Websites und Single-Page-Apps",
+    "title": "{product}: ein Basis-Image für statische Websites und Single-Page-Apps",
     "description": "Ein Basis-Image auf scratch, das deine gebaute Website ohne Root-Rechte ausliefert. Beim Start schreibt es den Basispfad und deine Werte in die Dateien und setzt eine Content Security Policy mit Hashes. Apache-2.0."
   },
   "nav": {
     "label": "Hauptnavigation",
-    "home": "static-server, zum Seitenanfang",
+    "home": "{product}, zum Seitenanfang",
     "docs": "Dokumentation",
     "repository": "Repository mit dem Quellcode auf GitHub"
   },
   "hero": {
     "title": "Ein gehärtetes Basis-Image für statische Websites",
-    "lead": "Du baust deine Website nur einmal. Beim Start schreibt static-server den Basispfad und deine Werte in die Dateien und liefert sie mit einer Content Security Policy aus, die ohne unsafe-inline auskommt.",
+    "lead": "Du baust deine Website nur einmal. Beim Start schreibt {product} den Basispfad und deine Werte in die Dateien und liefert sie mit einer Content Security Policy aus, die ohne unsafe-inline auskommt.",
     "start": "Dokumentation lesen",
     "compare": "Vergleich",
     "source": "Quellcode ansehen",
@@ -38,7 +35,7 @@
     "windowTitle": "Manifest und Serverausgabe einer Beispiel-Website",
     "manifestTitle": "static-server.yaml",
     "terminalTitle": "Terminal",
-    "pictureAlt": "Die Überschrift „Ein gehärtetes Basis-Image für statische Websites“ über einem Containerfile, das auf static-server aufbaut"
+    "pictureAlt": "Die Überschrift „Ein gehärtetes Basis-Image für statische Websites“ über einem Containerfile, das auf {product} aufbaut"
   },
   "install": {
     "label": "Installationsart",
@@ -126,14 +123,14 @@
   },
   "compare": {
     "eyebrow": "Vergleich",
-    "title": "static-server, nginx, Caddy und andere",
-    "text": "In der Dokumentation vergleicht eine Tabelle static-server Zeile für Zeile mit nginx, Caddy, static-web-server und goStatic und nennt für jede Zelle die Quelle. Dort steht auch, wann eines der anderen besser passt, zum Beispiel wenn du einen Reverse-Proxy oder automatische Zertifikate brauchst.",
+    "title": "{product}, nginx, Caddy und andere",
+    "text": "In der Dokumentation vergleicht eine Tabelle {product} Zeile für Zeile mit nginx, Caddy, static-web-server und goStatic und nennt für jede Zelle die Quelle. Dort steht auch, wann eines der anderen besser passt, zum Beispiel wenn du einen Reverse-Proxy oder automatische Zertifikate brauchst.",
     "link": "Zum Vergleich"
   },
   "license": {
     "eyebrow": "Lizenz",
     "title": "Apache-2.0",
-    "text": "Du darfst static-server nutzen, ändern und in deinen eigenen Images weitergeben. Im Repository findest du den Quellcode, die Prüfungen und den Release-Workflow.",
+    "text": "Du darfst {product} nutzen, ändern und in deinen eigenen Images weitergeben. Im Repository findest du den Quellcode, die Prüfungen und den Release-Workflow.",
     "reportTitle": "Eine Schwachstelle melden",
     "reportText": "Schreib an security{'@'}ostendorf.cloud und eröffne bitte kein öffentliches Issue.",
     "reportLink": "E-Mail senden",
@@ -152,11 +149,11 @@
   },
   "imprint": {
     "title": "Impressum",
-    "description": "Wer diese Website von static-server betreibt und wie du Kontakt aufnimmst."
+    "description": "Wer die Website von {product} betreibt und wie Sie Kontakt aufnehmen."
   },
   "privacy": {
     "title": "Datenschutzerklärung",
-    "description": "Welche Daten diese Website und die Dokumentation von static-server verarbeiten, was dein Browser speichert und welche Rechte du hast."
+    "description": "Welche Daten diese Website und die Dokumentation von {product} verarbeiten, was Ihr Browser speichert und welche Rechte Sie haben."
   },
   "legal": {
     "missing": "Für diese Installation sind keine Angaben zum Betrieb hinterlegt."
