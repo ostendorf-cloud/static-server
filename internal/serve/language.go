@@ -17,6 +17,9 @@ type preference struct {
 	weight float64
 }
 
+// Bound the number of subtag lookups per header entry.
+const maxLanguageTagBytes = 255
+
 var languageEntry = regexp.MustCompile(`^[ \t]*([A-Za-z0-9-]+)[ \t]*(?:;[ \t]*[qQ]=(0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?))?[ \t]*$`)
 
 func preferences(fields []string) []preference {
@@ -24,7 +27,7 @@ func preferences(fields []string) []preference {
 	for _, field := range fields {
 		for entry := range strings.SplitSeq(field, ",") {
 			m := languageEntry.FindStringSubmatch(entry)
-			if m == nil || !settings.ValidLanguage(m[1]) {
+			if m == nil || len(m[1]) > maxLanguageTagBytes || !settings.ValidLanguage(m[1]) {
 				continue
 			}
 			q := 1.0
@@ -45,11 +48,11 @@ func covers(tag, prefix string) bool {
 func (o Options) languageStart(fields []string) string {
 	prefs := preferences(fields)
 	// A more specific range owns its variants even at a lower or zero weight.
-	specificity := make([]int, len(o.LanguageStarts))
+	owners := make([]preference, len(o.LanguageStarts))
 	for i, start := range o.LanguageStarts {
 		for _, p := range prefs {
-			if covers(start.Tag, p.tag) {
-				specificity[i] = max(specificity[i], len(p.tag))
+			if len(p.tag) > len(owners[i].tag) && covers(start.Tag, p.tag) {
+				owners[i] = p
 			}
 		}
 	}
@@ -60,7 +63,7 @@ func (o Options) languageStart(fields []string) string {
 		for tag := p.tag; tag != ""; tag = parentTag(tag) {
 			variant := ""
 			for i, start := range o.LanguageStarts {
-				if specificity[i] > len(tag) {
+				if owner := owners[i]; owner.tag != "" && (owner.weight < p.weight || len(owner.tag) > len(tag)) {
 					continue
 				}
 				if start.Tag == tag {
