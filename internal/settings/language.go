@@ -30,7 +30,37 @@ func ValidLanguage(tag string) bool {
 		return false
 	}
 	_, err := language.Parse(tag)
-	return err == nil
+	return err == nil && uniqueSubtags(strings.ToLower(tag))
+}
+
+// Parse can normalize away repeated variants and extension singletons.
+// Check the original spelling, leaving extension values and private use alone.
+func uniqueSubtags(tag string) bool {
+	primary, rest, _ := strings.Cut(tag, "-")
+	if primary == "x" || rest == "" {
+		return true
+	}
+	seen := map[string]bool{}
+	inExtension := false
+	for part := range strings.SplitSeq(rest, "-") {
+		if part == "x" {
+			break
+		}
+		if len(part) == 1 {
+			inExtension = true
+		} else if inExtension || !isVariant(part) {
+			continue
+		}
+		if seen[part] {
+			return false
+		}
+		seen[part] = true
+	}
+	return true
+}
+
+func isVariant(part string) bool {
+	return len(part) >= 5 || (len(part) == 4 && part[0] >= '0' && part[0] <= '9')
 }
 
 func (r *reader) languageStarts() ([]LanguageStart, string) {

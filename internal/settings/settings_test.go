@@ -284,6 +284,8 @@ func TestLanguageStarts(t *testing.T) {
 		{"empty", "de=/de,", "de", "language=path"},
 		{"no path", "de=", "de", "language=path"},
 		{"tag", "en_US=/en", "en", "invalid language tag"},
+		{"duplicate variant", "de-1901-1901=/de", "de-1901-1901", "invalid language tag"},
+		{"duplicate extension", "de-u-ca-gregory-U-nu-latn=/de", "de-u-ca-gregory-U-nu-latn", "invalid language tag"},
 		{"wildcard", "*=/en", "en", "invalid language tag"},
 		{"duplicate", "de=/de,DE=/other", "de", "duplicate language"},
 	} {
