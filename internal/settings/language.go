@@ -35,7 +35,7 @@ func ValidLanguage(tag string) bool {
 
 func (r *reader) languageStarts() ([]LanguageStart, string) {
 	const starts, fallback = "LANGUAGE_STARTS", "DEFAULT_LANGUAGE"
-	raw, def := r.env[Prefix+starts], r.env[Prefix+fallback]
+	raw, def := r.value(starts, ""), r.value(fallback, "")
 	if raw == "" && def == "" {
 		return nil, ""
 	}

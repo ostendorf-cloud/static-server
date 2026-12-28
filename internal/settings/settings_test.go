@@ -273,6 +273,8 @@ func TestLanguageStarts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, starts, def, reason string }{
 		{"disabled", "", "", ""},
+		{"blank", "  ", "  ", ""},
+		{"trimmed", " en-US=/en-US/,DE=/German ", " EN-us ", ""},
 		{"valid", "en-US=/en-US/,DE=/German", "EN-us", ""},
 		{"missing default", "de=/de", "", "set together"},
 		{"missing map", "", "de", "set together"},
@@ -298,7 +300,7 @@ func TestLanguageStarts(t *testing.T) {
 				t.Fatal(err)
 			}
 			var want []settings.LanguageStart
-			if tc.starts != "" {
+			if strings.TrimSpace(tc.starts) != "" {
 				want = []settings.LanguageStart{{Tag: "de", Path: "/German"}, {Tag: "en-us", Path: "/en-US/"}}
 			}
 			if diff := cmp.Diff(want, s.LanguageStarts); diff != "" {
@@ -306,7 +308,7 @@ func TestLanguageStarts(t *testing.T) {
 			}
 		})
 	}
-	for _, path := range []string{"/", "//host", "https://example.com", "relative", "/a/../b", "/./a", "/a//b", "/a//", "/a%20", "/a\\b", "/a\n", "/a?q", "/a#x", "/a=b"} {
+	for _, path := range []string{"/", "//host", "https://example.com", "relative", "/a/../b", "/./a", "/a//b", "/a//", "/a%20", "/a\\b", "/a\nb", "/a?q", "/a#x", "/a=b"} {
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()
 			_, err := load(t, "", map[string]string{"LANGUAGE_STARTS": "en=" + path, "DEFAULT_LANGUAGE": "en"}, settings.Options{})
