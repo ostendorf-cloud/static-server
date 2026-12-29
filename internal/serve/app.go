@@ -474,7 +474,7 @@ func (a *App) serveFile(w http.ResponseWriter, r *http.Request, name string) err
 		h.Add("Vary", "Accept-Encoding")
 	}
 
-	accept := r.Header.Get("Accept-Encoding")
+	accept := strings.Join(r.Header.Values("Accept-Encoding"), ",")
 	if written && changed.Gzip != nil && compressible[ext] && acceptsCoding(accept, "gzip") {
 		// The server compressed the file when it started.
 		h.Set(headerEncoding, "gzip")
@@ -598,18 +598,24 @@ func (l *lengthWriter) Unwrap() http.ResponseWriter { return l.ResponseWriter }
 
 // acceptsCoding reports whether an Accept-Encoding header allows a coding.
 func acceptsCoding(header, coding string) bool {
+	wildcard := false
 	for part := range strings.SplitSeq(header, ",") {
 		token, params, _ := strings.Cut(strings.TrimSpace(part), ";")
-		if !strings.EqualFold(strings.TrimSpace(token), coding) {
+		token = strings.TrimSpace(token)
+		if token != "*" && !strings.EqualFold(token, coding) {
 			continue
 		}
 		params = strings.ReplaceAll(strings.ToLower(params), " ", "")
+		allowed := true
 		if q, found := strings.CutPrefix(params, "q="); found {
 			if v, err := strconv.ParseFloat(q, 64); err == nil && v <= 0 {
-				return false
+				allowed = false
 			}
 		}
-		return true
+		if token != "*" {
+			return allowed
+		}
+		wildcard = allowed
 	}
-	return false
+	return wildcard
 }

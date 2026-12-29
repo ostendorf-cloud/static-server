@@ -256,3 +256,37 @@ func TestHeadIgnoresRange(t *testing.T) {
 		}
 	}
 }
+
+func TestWildcardOnRewrittenHTML(t *testing.T) {
+	t.Parallel()
+	page := strings.Repeat("<a href=\""+token.Value("origin")+"/x\">x</a>\n", 60)
+	h := build(t, fstest.MapFS{"index.html": {Data: []byte(page)}}, "", map[string]string{"PUBLIC_URL": "https://example.com"})
+	checkWildcard(t, h, "/", do(t, h, http.MethodGet, "/", gzipped()).body)
+}
+
+func checkWildcard(t *testing.T, h http.Handler, target, packed string) {
+	t.Helper()
+	for _, accept := range []string{"identity;q=0, *", "*;q=0, gzip"} {
+		r := do(t, h, http.MethodGet, target, map[string]string{"Accept-Encoding": accept})
+		checkGzip(t, r, packed, accept)
+	}
+	for _, accept := range []string{"*, gzip;q=0", "gzip;q=0, *"} {
+		r := do(t, h, http.MethodGet, target, map[string]string{"Accept-Encoding": accept})
+		if r.Header().Get("Content-Encoding") != "" || r.body != get(t, h, target).body {
+			t.Errorf("%s with %q: want identity", target, accept)
+		}
+	}
+}
+
+func checkGzip(t *testing.T, r response, packed, accept string) {
+	t.Helper()
+	sum := sha256.Sum256([]byte(packed))
+	tag := `"` + hex.EncodeToString(sum[:12]) + `-gzip"`
+	if r.Code != http.StatusOK || r.body != packed || r.Header().Get("Content-Encoding") != "gzip" ||
+		r.Header().Get("Content-Length") != strconv.Itoa(len(packed)) || r.Header().Get("ETag") != tag ||
+		r.Header().Get("Vary") != "Accept-Encoding" {
+		t.Errorf("%q: got %d, %d bytes, encoding %q, length %q, tag %q, vary %q, want %d gzip bytes with tag %s",
+			accept, r.Code, len(r.body), r.Header().Get("Content-Encoding"), r.Header().Get("Content-Length"),
+			r.Header().Get("ETag"), r.Header().Get("Vary"), len(packed), tag)
+	}
+}

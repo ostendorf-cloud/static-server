@@ -37,6 +37,8 @@ license: Apache-2.0
 
 - Build `.br`, `.zst` or `.gz` files next to the text files. For Nuxt: `nitro.compressPublicAssets: true`.
 - Rebuild copies after edits. `check` rejects stale copies.
+- The server reads all `Accept-Encoding` lines together. An explicit coding takes precedence over `*` in either order, including for gzip generated at startup.
+- `HEAD` ignores `Range`. Use `GET` to test a byte range. Multiple ranges on a compressed response return the whole file.
 
 ## Check
 
