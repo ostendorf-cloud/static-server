@@ -25,6 +25,7 @@ import contextlib
 import json
 import os
 import platform
+import re
 import socket
 import subprocess
 import sys
@@ -40,16 +41,73 @@ ROOT = Path(__file__).resolve().parent.parent
 CHART = ROOT / "charts" / "static-server"
 # The tag is the Kubernetes version of `kubectl` in `mise.toml`.
 K3S_IMAGE = "rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a"  # noqa: E501
-# The test image of the chart (`testImage` in `values.yaml`). The probe runs with it, so `helm test`
-# has pulled it into the cluster already.
-PROBE_IMAGE = (
-    "curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"  # noqa: E501
-)
 NAMESPACE = "static-server"
 RELEASE = "site"
 BASE = "localhost/static-server:local"
 DOCS = "localhost/static-server-docs:local"
 LANDING = "localhost/static-server-landing:local"
+
+
+def is_non_string_scalar(value: str) -> bool:
+    """Recognize implicit Helm booleans, nulls and numbers in image names and tags."""
+    if value in {"y", "Y", "n", "N"} or any(
+        value in (word, word.capitalize(), word.upper())
+        for word in ("true", "false", "yes", "no", "on", "off", "null")
+    ):
+        return True
+    if not value[:1].isdigit():
+        return False
+    number = re.fullmatch(
+        r"(?:[0-9]+(?:\.[0-9]*)?(?:[eE]-?[0-9]+)?|0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+)",
+        value.replace("_", ""),
+    )
+    return number is not None
+
+
+def test_image_of(values: str) -> str:
+    """Read the chart's two-space testImage block so the probe reuses the Helm test image."""
+    component = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+    patterns = {
+        "repository": rf"(?:[a-z0-9]+(?:[.-][a-z0-9]+)*:[0-9]+/)?{component}(?:/{component})*",
+        "tag": r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}",
+        "digest": r"sha256:[0-9a-f]{64}",
+    }
+    fields: dict[str, str] = {}
+    start = None
+    inside = False
+    for number, line in enumerate(values.splitlines(), 1):
+        line = re.sub(r"(?:^|\s+)#.*", "", line).rstrip()
+        if not line:
+            continue
+        if not line[0].isspace():
+            inside = line == "testImage:"
+            if inside:
+                if start is not None:
+                    raise ValueError(f"line {number}: duplicate testImage")
+                start = number
+            elif line.startswith("testImage:"):
+                raise ValueError(f"line {number}: expected a testImage block")
+        elif inside:
+            key, _, raw = line.strip().partition(":")
+            if key not in patterns or not line.startswith(f"  {key}: "):
+                raise ValueError(f"line {number}: invalid testImage field {key!r}")
+            if key in fields:
+                raise ValueError(f"line {number}: duplicate testImage.{key}")
+            value = raw.strip()
+            if value.startswith(("'", '"')) and value.endswith(value[0]):
+                value = value[1:-1]
+            elif is_non_string_scalar(value):
+                raise ValueError(f"line {number}: expected a string for testImage.{key}")
+            if not re.fullmatch(patterns[key], value):
+                raise ValueError(f"line {number}: invalid testImage.{key}")
+            fields[key] = value
+
+    if start is None:
+        raise ValueError("missing testImage block")
+    for key in patterns:
+        if key not in fields:
+            raise ValueError(f"line {start}: missing testImage.{key}")
+    return f"{fields['repository']}:{fields['tag']}@{fields['digest']}"
 
 
 def cluster_name(pid: int) -> str:
@@ -317,7 +375,8 @@ def get(port: int, path: str) -> str:
     while True:
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:  # noqa: S310
-                return response.read().decode("utf-8", "replace")
+                body: bytes = response.read()
+                return body.decode("utf-8", "replace")
         except urllib.error.URLError, OSError:
             if time.monotonic() > deadline:
                 raise
@@ -344,11 +403,11 @@ def install(kubeconfig: str, values: str) -> None:
         raise
 
 
-def check_policy(kubeconfig: str) -> list[str]:
+def check_policy(kubeconfig: str, image: str) -> list[str]:
     """Runs in the layout with metrics and a policy that lets only `monitoring` reach them."""
     pod = ["--namespace", "default", "pod/policy-probe"]
     try:
-        run(policy_probe_command(kubeconfig, PROBE_IMAGE))
+        run(policy_probe_command(kubeconfig, image))
         run(["kubectl", *kube(kubeconfig), "wait", "--for=jsonpath={.status.phase}=Succeeded",
              "--timeout=120s", *pod])  # fmt: skip
         output = run(["kubectl", *kube(kubeconfig), "logs", *pod])
@@ -360,7 +419,7 @@ def check_policy(kubeconfig: str) -> list[str]:
     return policy_findings(output)
 
 
-def check_layout(kubeconfig: str, name: str) -> list[str]:
+def check_layout(kubeconfig: str, name: str, image: str) -> list[str]:
     values, expectations = LAYOUTS[name]
     install(kubeconfig, values)
     try:
@@ -368,7 +427,7 @@ def check_layout(kubeconfig: str, name: str) -> list[str]:
     except RuntimeError:
         diagnose(kubeconfig)
         raise
-    findings = check_policy(kubeconfig) if name == "one-host" else []
+    findings = check_policy(kubeconfig, image) if name == "one-host" else []
     answers: dict[Expectation, str] = {}
     for component in ("landing", "docs"):
         with port_forward(kubeconfig, component) as port:
@@ -450,6 +509,13 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", default="podman")
     args = parser.parse_args(argv)
+    path = CHART / "values.yaml"
+    try:
+        image = test_image_of(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        print(f"chart install: {path}: {error}", file=sys.stderr)
+        return 1
+
     for command in build_commands(args.engine):
         run(command)
     name = cluster_name(os.getpid())
@@ -458,7 +524,7 @@ def main(argv: Sequence[str]) -> int:
         with tempfile.TemporaryDirectory() as tmp:
             kubeconfig = start_cluster(args.engine, name, tmp)
             for layout in LAYOUTS:
-                findings += check_layout(kubeconfig, layout)
+                findings += check_layout(kubeconfig, layout, image)
             findings += check_negative(kubeconfig)
     finally:
         run([args.engine, "rm", "--force", "--volumes", name], check=False)
