@@ -235,6 +235,10 @@ func (a *App) ConfigPath() string { return a.configPath }
 
 // ServeHTTP serves a GET or HEAD request. The caller checks the method.
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodHead && r.Header.Get("Range") != "" {
+		r = r.Clone(r.Context())
+		r.Header.Del("Range")
+	}
 	if a.configPath != "" && cleanPath(r.URL.Path) == a.configPath {
 		a.serveConfig(w, r)
 		return

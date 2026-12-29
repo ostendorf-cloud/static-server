@@ -212,3 +212,47 @@ func TestALargeCompressedAnswerHasItsLengthAndTheTimeForIt(t *testing.T) {
 		}
 	}
 }
+
+func TestHeadIgnoresRange(t *testing.T) {
+	t.Parallel()
+	const css = "body { color: red }"
+	h := build(t, fstest.MapFS{
+		"index.html": {Data: []byte("<p>home</p>")},
+		"app.css":    {Data: []byte(css), ModTime: buildTime},
+		"app.css.gz": {Data: pack(t, "gzip", css), ModTime: buildTime},
+	}, "variables: {title: {type: text, default: Home}}\nruntime_config: {path: /config.json, variables: [title]}", map[string]string{"PUBLIC_URL": "https://example.com/app"})
+	for _, tc := range []struct{ target, accept string }{
+		{"/app/app.css", "identity"}, {"/app/app.css", "gzip"}, {"/app/config.json", "identity"},
+	} {
+		headers := map[string]string{"Accept-Encoding": tc.accept}
+		whole := do(t, h, http.MethodGet, tc.target, headers)
+		head := do(t, h, http.MethodHead, tc.target, headers)
+		if whole.Code != http.StatusOK || head.Code != http.StatusOK || head.Header().Get("Content-Length") != strconv.Itoa(len(whole.body)) || head.Header().Get("ETag") == "" {
+			t.Fatalf("%v: GET %d, HEAD %d %v", tc, whole.Code, head.Code, head.Header())
+		}
+		for _, span := range []string{"bytes=0-2", "bytes=999999-"} {
+			headers["Range"] = span
+			r := do(t, h, http.MethodHead, tc.target, headers)
+			if r.Code != http.StatusOK || r.body != "" || r.Header().Get("Content-Range") != "" {
+				t.Errorf("HEAD %v %s = %d with %d bytes", tc, span, r.Code, len(r.body))
+			}
+			for _, key := range []string{"Content-Length", "Content-Encoding", "ETag", "Last-Modified"} {
+				if r.Header().Get(key) != head.Header().Get(key) {
+					t.Errorf("HEAD %v %s changed %s", tc, span, key)
+				}
+			}
+			got := do(t, h, http.MethodGet, tc.target, headers)
+			if span == "bytes=0-2" {
+				if got.Code != http.StatusPartialContent || got.body != whole.body[:3] {
+					t.Errorf("GET %v %s = %d, want first three bytes", tc, span, got.Code)
+				}
+			} else if got.Code != http.StatusRequestedRangeNotSatisfiable {
+				t.Errorf("GET %v %s = %d, want 416", tc, span, got.Code)
+			}
+		}
+		headers["If-None-Match"] = head.Header().Get("ETag")
+		if r := do(t, h, http.MethodHead, tc.target, headers); r.Code != http.StatusNotModified || r.body != "" {
+			t.Errorf("conditional HEAD %v = %d, want 304", tc, r.Code)
+		}
+	}
+}
