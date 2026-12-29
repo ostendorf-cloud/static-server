@@ -606,6 +606,7 @@ func acceptsCoding(header, coding string) bool {
 			continue
 		}
 		params = strings.ReplaceAll(strings.ToLower(params), " ", "")
+		params = strings.TrimLeft(params, "\t")
 		allowed := true
 		if q, found := strings.CutPrefix(params, "q="); found {
 			if v, err := strconv.ParseFloat(q, 64); err == nil && v <= 0 {

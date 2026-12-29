@@ -270,7 +270,11 @@ func checkWildcard(t *testing.T, h http.Handler, target, packed string) {
 		r := do(t, h, http.MethodGet, target, map[string]string{"Accept-Encoding": accept})
 		checkGzip(t, r, packed, accept)
 	}
-	for _, accept := range []string{"*, gzip;q=0", "gzip;q=0, *"} {
+	for _, accept := range []string{
+		"*, gzip;q=0", "gzip;q=0, *",
+		"identity, *; q=0", "identity, *;\tq=0",
+		"*, gzip; q=0", "*, gzip;\tq=0",
+	} {
 		r := do(t, h, http.MethodGet, target, map[string]string{"Accept-Encoding": accept})
 		if r.Header().Get("Content-Encoding") != "" || r.body != get(t, h, target).body {
 			t.Errorf("%s with %q: want identity", target, accept)
