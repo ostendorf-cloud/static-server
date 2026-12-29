@@ -13,7 +13,8 @@ Build the site once. The build writes placeholders, and the server replaces them
 - Set the base URL of the build tool to `/__ss_base__/`. Nuxt: `NUXT_APP_BASE_URL`.
 - Write the full address of the site, such as in canonical links and sitemaps, as `https://__ss_origin__.invalid/__ss_base__`.
 - Declare each `<name>` under `variables`. `origin` and `base` are built in: never declare them.
-- List a file in the root of the site under `origin_with_base` when a tool writes the origin into it without the base path, such as `llms.txt`.
+- List a file in the root of the site under `origin_with_base` when a tool writes the origin into it without the base path, such as `llms.txt`. If the origin already has `/__ss_base__` after it, the server includes the base path only once.
+- For a derived value with `as: url`, the server appends the suffix to the path before the query.
 
 ## Public address
 

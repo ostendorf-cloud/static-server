@@ -320,3 +320,23 @@ func TestLanguageStarts(t *testing.T) {
 		})
 	}
 }
+
+func TestDerivedURLKeepsQuery(t *testing.T) {
+	t.Parallel()
+	m := strings.Replace(spaManifest, "/sitemap_index.xml", "/sitemap.xml", 1)
+	for source, want := range map[string]string{
+		"https://example.com/docs?edition=stable":          "https://example.com/docs/sitemap.xml?edition=stable",
+		"https://example.com/docs/?edition=stable+release": "https://example.com/docs/sitemap.xml?edition=stable+release",
+	} {
+		s, err := load(t, m, map[string]string{
+			"PUBLIC_URL": "https://example.com", "VAR_API_URL": "https://api.example.com",
+			"VAR_DOCS_URL": source,
+		}, settings.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.Values["docs_url"] != source || s.Values["docs_sitemap"] != want {
+			t.Errorf("source and sitemap = %q, %q, want %q, %q", s.Values["docs_url"], s.Values["docs_sitemap"], source, want)
+		}
+	}
+}

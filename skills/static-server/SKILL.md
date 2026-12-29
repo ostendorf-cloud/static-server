@@ -35,8 +35,9 @@ license: Apache-2.0
 
 ## Compressed files
 
-- Build `.br`, `.zst` or `.gz` files next to the text files. For Nuxt: `nitro.compressPublicAssets: true`.
-- Rebuild copies after edits. `check` rejects stale copies.
+- Precompress text (`.br`, `.zst`, `.gz`). Nuxt: `nitro.compressPublicAssets: true`. Rebuild after edits. `check` rejects stale copies.
+- Across `Accept-Encoding` lines, explicit codings override `*`.
+- `HEAD` ignores `Range`. Multi-range `GET` returns the whole compressed file.
 
 ## Check
 

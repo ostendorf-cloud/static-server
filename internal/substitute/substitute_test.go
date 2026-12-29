@@ -50,6 +50,17 @@ func TestBasePath(t *testing.T) {
 
 func TestOriginAndValues(t *testing.T) {
 	t.Parallel()
+	const links = "https://__ss_origin__.invalid/__ss_base__/guide/\nhttps://__ss_origin__.invalid/guide/"
+	for _, base := range []string{"", "/app"} {
+		url := "https://example.com" + base + "/guide/"
+		for _, slash := range []string{"/", `\/`, `\u002F`} {
+			in := strings.ReplaceAll(links, "/", slash)
+			want := strings.ReplaceAll(url+"\n"+url, "/", slash)
+			if got := content(t, "llms.txt", in, opts(base, nil)); got != want {
+				t.Errorf("listed links = %q, want %q", got, want)
+			}
+		}
+	}
 	o := opts("/app", map[string]string{"docs_url": "https://docs.example.com"})
 	tests := []struct{ name, file, in, want string }{
 		{"origin", "index.html", token.Value("origin") + "/x", "https://example.com/x"},

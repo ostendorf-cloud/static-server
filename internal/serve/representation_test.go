@@ -212,3 +212,85 @@ func TestALargeCompressedAnswerHasItsLengthAndTheTimeForIt(t *testing.T) {
 		}
 	}
 }
+
+func TestHeadIgnoresRange(t *testing.T) {
+	t.Parallel()
+	const css = "body { color: red }"
+	h := build(t, fstest.MapFS{
+		"index.html": {Data: []byte("<p>home</p>")},
+		"app.css":    {Data: []byte(css), ModTime: buildTime},
+		"app.css.gz": {Data: pack(t, "gzip", css), ModTime: buildTime},
+	}, "variables: {title: {type: text, default: Home}}\nruntime_config: {path: /config.json, variables: [title]}", map[string]string{"PUBLIC_URL": "https://example.com/app"})
+	for _, tc := range []struct{ target, accept string }{
+		{"/app/app.css", "identity"}, {"/app/app.css", "gzip"}, {"/app/config.json", "identity"},
+	} {
+		headers := map[string]string{"Accept-Encoding": tc.accept}
+		whole := do(t, h, http.MethodGet, tc.target, headers)
+		head := do(t, h, http.MethodHead, tc.target, headers)
+		if whole.Code != http.StatusOK || head.Code != http.StatusOK || head.Header().Get("Content-Length") != strconv.Itoa(len(whole.body)) || head.Header().Get("ETag") == "" {
+			t.Fatalf("%v: GET %d, HEAD %d %v", tc, whole.Code, head.Code, head.Header())
+		}
+		for _, span := range []string{"bytes=0-2", "bytes=999999-"} {
+			headers["Range"] = span
+			r := do(t, h, http.MethodHead, tc.target, headers)
+			if r.Code != http.StatusOK || r.body != "" || r.Header().Get("Content-Range") != "" {
+				t.Errorf("HEAD %v %s = %d with %d bytes", tc, span, r.Code, len(r.body))
+			}
+			for _, key := range []string{"Content-Length", "Content-Encoding", "ETag", "Last-Modified"} {
+				if r.Header().Get(key) != head.Header().Get(key) {
+					t.Errorf("HEAD %v %s changed %s", tc, span, key)
+				}
+			}
+			got := do(t, h, http.MethodGet, tc.target, headers)
+			if span == "bytes=0-2" {
+				if got.Code != http.StatusPartialContent || got.body != whole.body[:3] {
+					t.Errorf("GET %v %s = %d, want first three bytes", tc, span, got.Code)
+				}
+			} else if got.Code != http.StatusRequestedRangeNotSatisfiable {
+				t.Errorf("GET %v %s = %d, want 416", tc, span, got.Code)
+			}
+		}
+		headers["If-None-Match"] = head.Header().Get("ETag")
+		if r := do(t, h, http.MethodHead, tc.target, headers); r.Code != http.StatusNotModified || r.body != "" {
+			t.Errorf("conditional HEAD %v = %d, want 304", tc, r.Code)
+		}
+	}
+}
+
+func TestWildcardOnRewrittenHTML(t *testing.T) {
+	t.Parallel()
+	page := strings.Repeat("<a href=\""+token.Value("origin")+"/x\">x</a>\n", 60)
+	h := build(t, fstest.MapFS{"index.html": {Data: []byte(page)}}, "", map[string]string{"PUBLIC_URL": "https://example.com"})
+	checkWildcard(t, h, "/", do(t, h, http.MethodGet, "/", gzipped()).body)
+}
+
+func checkWildcard(t *testing.T, h http.Handler, target, packed string) {
+	t.Helper()
+	for _, accept := range []string{"identity;q=0, *", "*;q=0, gzip"} {
+		r := do(t, h, http.MethodGet, target, map[string]string{"Accept-Encoding": accept})
+		checkGzip(t, r, packed, accept)
+	}
+	for _, accept := range []string{
+		"*, gzip;q=0", "gzip;q=0, *",
+		"identity, *; q=0", "identity, *;\tq=0",
+		"*, gzip; q=0", "*, gzip;\tq=0",
+	} {
+		r := do(t, h, http.MethodGet, target, map[string]string{"Accept-Encoding": accept})
+		if r.Header().Get("Content-Encoding") != "" || r.body != get(t, h, target).body {
+			t.Errorf("%s with %q: want identity", target, accept)
+		}
+	}
+}
+
+func checkGzip(t *testing.T, r response, packed, accept string) {
+	t.Helper()
+	sum := sha256.Sum256([]byte(packed))
+	tag := `"` + hex.EncodeToString(sum[:12]) + `-gzip"`
+	if r.Code != http.StatusOK || r.body != packed || r.Header().Get("Content-Encoding") != "gzip" ||
+		r.Header().Get("Content-Length") != strconv.Itoa(len(packed)) || r.Header().Get("ETag") != tag ||
+		r.Header().Get("Vary") != "Accept-Encoding" {
+		t.Errorf("%q: got %d, %d bytes, encoding %q, length %q, tag %q, vary %q, want %d gzip bytes with tag %s",
+			accept, r.Code, len(r.body), r.Header().Get("Content-Encoding"), r.Header().Get("Content-Length"),
+			r.Header().Get("ETag"), r.Header().Get("Vary"), len(packed), tag)
+	}
+}

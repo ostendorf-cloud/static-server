@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -303,5 +304,30 @@ func TestAMissUnderAnImmutablePrefixIsA404InEveryMode(t *testing.T) {
 	h := build(t, siteFiles(), "mode: spa\ncache:\n  immutable: [assets/]\n", nil)
 	if r := get(t, h, "/some/route"); !strings.Contains(r.body, "<p>home</p>") {
 		t.Errorf("a route of the app lost its fallback: %d", r.Code)
+	}
+}
+
+func TestGzipCompanionNegotiation(t *testing.T) {
+	t.Parallel()
+	packed := pack(t, "gzip", "plain")
+	h := build(t, fstest.MapFS{
+		"index.html": {Data: []byte("<p>x</p>")},
+		"app.js":     {Data: []byte("plain")},
+		"app.js.gz":  {Data: packed},
+	}, "", nil)
+	checkWildcard(t, h, "/app.js", string(packed))
+	request := func(fields ...string) response {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/app.js", nil)
+		for _, field := range fields {
+			req.Header.Add("Accept-Encoding", field)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return response{ResponseRecorder: rec, body: rec.Body.String()}
+	}
+	checkGzip(t, request("br, gzip"), string(packed), "br, gzip")
+	checkGzip(t, request("br", "gzip"), string(packed), "br then gzip")
+	if r := request("*", "gzip;q=0"); r.Header().Get("Content-Encoding") != "" || r.body != "plain" {
+		t.Error("gzip exclusion on the second line did not override the wildcard")
 	}
 }
