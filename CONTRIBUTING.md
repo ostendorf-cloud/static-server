@@ -52,7 +52,15 @@ After setup, the commit hook and the commit, license and spelling checks work of
 
 `checks.toml` lists the license and spelling exclusions and their reasons. Run `task fix:license-headers` to add missing SPDX lines. Review incorrect identifiers separately. The checks themselves never edit files.
 
-For upgrades, follow the [release verification procedure](https://github.com/ostendorf-cloud/scripts/blob/v0.1.0/README.md#-install) for the target version. Use `mise lock --platform linux-x64,linux-arm64,macos-arm64` and compare every scripts archive checksum in `mise.lock` with the signed sum. Reject pin-only updates and mismatched checksums.
+For upgrades, follow the [release verification procedure](https://github.com/ostendorf-cloud/scripts/blob/v0.1.0/README.md#-install) for the target version. Refresh the lock for Linux and macOS, then add the two tools the Windows jobs install.
+
+```sh
+mise lock --platform linux-x64,linux-arm64,macos-arm64
+mise lock --platform windows-x64 go task
+mise lock --check --platform windows-x64 go task
+```
+
+Compare every scripts archive checksum in `mise.lock` with the signed sum. Reject pin-only updates and mismatched checksums.
 
 ## Commits and pull requests
 
