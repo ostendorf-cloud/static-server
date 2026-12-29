@@ -553,7 +553,12 @@ func derive(d manifest.Derived, of, publicOrigin string) string {
 		return ""
 	}
 	if d.As == manifest.AsURL {
-		return strings.TrimRight(of, "/") + d.Suffix
+		address, query, found := strings.Cut(of, "?")
+		address = strings.TrimRight(address, "/") + d.Suffix
+		if found {
+			return address + "?" + query
+		}
+		return address
 	}
 	switch {
 	case d.Suffix != "":

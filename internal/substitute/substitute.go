@@ -312,12 +312,12 @@ func Content(name string, data []byte, o Options) ([]byte, error) {
 	// The pairs that come first win when two match at the same place. An address that is the origin
 	// and the bare base path is the origin and the path, at the root of a host just the origin.
 	origin := o.Values[token.NameOrigin]
-	if o.OriginWithBase[path.Base(name)] && path.Dir(name) == "." {
-		origin += o.BasePath
-	}
 	originAndBase := token.Value(token.NameOrigin) + token.Base
 	pairs := []string{originAndBase, origin + o.BasePath}
 	pairs = appendEscaped(pairs, originAndBase, origin+o.BasePath)
+	if o.OriginWithBase[path.Base(name)] && path.Dir(name) == "." {
+		origin += o.BasePath
+	}
 	for key, v := range o.Values {
 		if key == token.NameOrigin {
 			v = origin
