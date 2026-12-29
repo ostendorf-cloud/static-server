@@ -1,0 +1,24 @@
+[license]
+exclude = [
+    "build/examples", # Image tests compare the served files byte for byte.
+    "apps/landing/content/manifest.yaml", # The displayed manifest must match the example.
+    "apps/landing/app/legal", # All rights reserved. See NOTICE.
+]
+
+[spelling]
+exclude = [
+    "docs/de/", # German pages
+    "CHANGELOG.md", # Release history
+    # Generated lockfiles at the root and in packages
+    "mise.lock", "*/mise.lock",
+    "pnpm-lock.yaml", "*/pnpm-lock.yaml",
+    "package-lock.json", "*/package-lock.json",
+    "yarn.lock", "*/yarn.lock",
+    "go.sum", "*/go.sum",
+    "Cargo.lock", "*/Cargo.lock",
+    "Gemfile.lock", "*/Gemfile.lock",
+    # Installed dependencies and Nuxt build output
+    "node_modules", "*/node_modules/*",
+    ".output", "*/.output/*",
+    ".nuxt", "*/.nuxt/*",
+]

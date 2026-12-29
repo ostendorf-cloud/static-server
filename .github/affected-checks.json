@@ -2,6 +2,7 @@
   "always": [
     "Taskfile.yaml",
     "mise.toml",
+    "mise.lock",
     ".gitattributes",
     ".github/workflows/check.yaml",
     ".github/affected-checks*.json",
