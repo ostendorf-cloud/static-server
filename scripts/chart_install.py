@@ -48,6 +48,22 @@ DOCS = "localhost/static-server-docs:local"
 LANDING = "localhost/static-server-landing:local"
 
 
+def is_non_string_scalar(value: str) -> bool:
+    """Recognize implicit Helm booleans, nulls and numbers in image names and tags."""
+    if value in {"y", "Y", "n", "N"} or any(
+        value in (word, word.capitalize(), word.upper())
+        for word in ("true", "false", "yes", "no", "on", "off", "null")
+    ):
+        return True
+    if not value[:1].isdigit():
+        return False
+    number = re.fullmatch(
+        r"(?:[0-9]+(?:\.[0-9]*)?(?:[eE]-?[0-9]+)?|0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+)",
+        value.replace("_", ""),
+    )
+    return number is not None
+
+
 def test_image_of(values: str) -> str:
     """Read the chart's two-space testImage block so the probe reuses the Helm test image."""
     component = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
@@ -80,8 +96,8 @@ def test_image_of(values: str) -> str:
             value = raw.strip()
             if value.startswith(("'", '"')) and value.endswith(value[0]):
                 value = value[1:-1]
-            elif value.lower() == "null":
-                raise ValueError(f"line {number}: null testImage.{key}")
+            elif is_non_string_scalar(value):
+                raise ValueError(f"line {number}: expected a string for testImage.{key}")
             if not re.fullmatch(patterns[key], value):
                 raise ValueError(f"line {number}: invalid testImage.{key}")
             fields[key] = value

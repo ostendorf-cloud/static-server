@@ -176,6 +176,18 @@ class Policy(unittest.TestCase):
         )
         self.assertEqual(chart_install.test_image_of(values), f"example/tool:v1@{digest}")
 
+    def test_image_scalars_must_be_strings(self) -> None:
+        digest = "sha256:" + "a" * 64
+        values = f"testImage:\n  repository: 'true'\n  tag: \"123\"\n  digest: {digest}\n"
+        self.assertEqual(chart_install.test_image_of(values), f"true:123@{digest}")
+        self.check_error(
+            values.replace("'true'", "true"), "line 2: expected a string for testImage.repository"
+        )
+        for scalar in ("123", "1.5", "1e4", "0x10", "1_000", "yes", "OFF"):
+            self.check_error(
+                values.replace('"123"', scalar), "line 3: expected a string for testImage.tag"
+            )
+
     def test_invalid_chart_stops_before_any_command(self) -> None:
         digest = "sha256:" + "a" * 64
         values = f"testImage:\n  repository: example/tool\n  tag: v1\n  digest: {digest}\n"
@@ -198,7 +210,9 @@ class Policy(unittest.TestCase):
             self.subTest(values=values, reason=reason),
             TemporaryDirectory() as tmp,
             patch.object(chart_install, "CHART", Path(tmp)),
-            patch.object(chart_install, "run") as run,
+            patch.object(
+                chart_install, "run", side_effect=AssertionError("unexpected command")
+            ) as run,
             redirect_stderr(StringIO()) as stderr,
         ):
             path = Path(tmp) / "values.yaml"
