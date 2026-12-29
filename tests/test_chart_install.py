@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests of the pure parts of the chart install check."""
+"""Tests of the chart install check."""
 
 import re
 import sys
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -106,7 +110,7 @@ class Kubeconfig(unittest.TestCase):
             chart_install.install_command(KUBECONFIG, "hosts-values.yaml"),
             *chart_install.diagnostic_commands(KUBECONFIG, "ns"),
             chart_install.break_service_command(KUBECONFIG, "landing"),
-            chart_install.policy_probe_command(KUBECONFIG, chart_install.PROBE_IMAGE),
+            chart_install.policy_probe_command(KUBECONFIG, "img"),
         ]
         for command in commands:
             index = command.index("--kubeconfig")
@@ -125,18 +129,88 @@ class Policy(unittest.TestCase):
         self.assertIn(":3000/healthz", command[-1])
         self.assertIn("-metrics.static-server:9091/metrics", command[-1])
 
-    def test_the_probe_image_is_the_test_image_of_the_chart(self) -> None:
+    def test_probe_follows_chart_tag_and_digest_on_both_engines(self) -> None:
         values = (chart_install.CHART / "values.yaml").read_text(encoding="utf-8")
-        block = values[values.index("\ntestImage:") :]
-        repository, tag, digest = (
-            re.search(rf'^  {key}: "?([^"\s]+)"?', block, re.MULTILINE)
-            for key in ("repository", "tag", "digest")
+        block = values.split("\ntestImage:\n")[1].split("\n\n")[0]
+        repository, tag, digest = re.findall(r'^  \w+: "?([^"\s]+)', block, re.MULTILINE)
+        new_digest = "sha256:" + ("a" if digest[-1] != "a" else "b") * 64
+        for engine in ("docker", "podman"):
+            for version, pin in ((tag, digest), (tag, new_digest), ("test-tag", digest)):
+                with self.subTest(engine=engine, tag=version, digest=pin):
+                    updated = values.replace(digest, pin).replace(
+                        f'tag: "{tag}"', f'tag: "{version}"'
+                    )
+                    self.check_probe(engine, updated, f"{repository}:{version}@{pin}")
+
+    def check_probe(self, engine: str, values: str, expected: str) -> None:
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(chart_install, "CHART", Path(tmp)),
+            patch.object(chart_install, "run", return_value="http: open\nmetrics: blocked") as run,
+            patch.object(chart_install, "start_cluster", return_value=KUBECONFIG),
+            patch.object(chart_install, "port_forward"),
+            patch.object(chart_install, "get"),
+            patch.object(chart_install, "missing", return_value=[]),
+            patch.object(chart_install, "check_negative", return_value=[]),
+            redirect_stdout(StringIO()),
+        ):
+            (Path(tmp) / "values.yaml").write_text(values, encoding="utf-8")
+            self.assertEqual(chart_install.main(["--engine", engine]), 0)
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(commands[0][0], engine)
+        (probe,) = [cmd for cmd in commands if cmd[0] == "kubectl" and "policy-probe" in cmd]
+        self.assertEqual(probe[probe.index("run") + 1], "policy-probe")
+        self.assertEqual(probe.count("--image"), 1)
+        image = probe[probe.index("--image") + 1]
+        self.assertEqual(image, expected)
+        self.assertEqual(image.count("sha256:"), 1)
+        self.assertIn(":3000/healthz", probe[-1])
+        self.assertIn("-metrics.static-server:9091/metrics", probe[-1])
+
+    def test_only_the_top_level_test_image_supplies_the_pin(self) -> None:
+        digest = "sha256:" + "f" * 64
+        values = (
+            "other:\n  testImage:\n    repository: ignored\n"
+            "testImage: # Helm test\n  repository: 'example/tool'\n  # version\n"
+            f'  tag: "v1" # stable\n  digest: {digest}\nsite:\n  tag: ignored\n'
         )
-        assert repository and tag and digest
-        self.assertEqual(
-            chart_install.PROBE_IMAGE,
-            f"{repository.group(1)}:{tag.group(1)}@{digest.group(1)}",
-        )
+        self.assertEqual(chart_install.test_image_of(values), f"example/tool:v1@{digest}")
+
+    def test_invalid_chart_stops_before_any_command(self) -> None:
+        digest = "sha256:" + "a" * 64
+        values = f"testImage:\n  repository: example/tool\n  tag: v1\n  digest: {digest}\n"
+        self.check_error(None, "Errno")
+        self.check_error("other:\n  testImage:\n", "testImage")
+        self.check_error(values * 2, "duplicate testImage")
+        for key, value, invalid in (
+            ("repository", "example/tool", ["example/tool:v1", "a b", "a//b"]),
+            ("tag", "v1", ["-bad", "v1@bad", '"v1']),
+            ("digest", digest, ["sha256:" + digest, digest[:-1], digest.upper(), digest + "a"]),
+        ):
+            field = f"  {key}: {value}\n"
+            self.check_error(values.replace(field, "") + "other:\n" + field, key)
+            self.check_error(values + field, key)
+            for bad in ["", '""', "null", *invalid]:
+                self.check_error(values.replace(value, bad), key)
+
+    def check_error(self, values: str | None, reason: str) -> None:
+        with (
+            self.subTest(values=values, reason=reason),
+            TemporaryDirectory() as tmp,
+            patch.object(chart_install, "CHART", Path(tmp)),
+            patch.object(chart_install, "run") as run,
+            redirect_stderr(StringIO()) as stderr,
+        ):
+            path = Path(tmp) / "values.yaml"
+            if values is not None:
+                path.write_text(values, encoding="utf-8")
+            self.assertEqual(chart_install.main([]), 1)
+            run.assert_not_called()
+            (message,) = stderr.getvalue().splitlines()
+            self.assertIn(str(path), message)
+            self.assertIn(reason, message)
+            if values and values.startswith("testImage:"):
+                self.assertRegex(message, r"line \d+")
 
     def test_an_open_site_and_blocked_metrics_are_no_finding(self) -> None:
         self.assertEqual(chart_install.policy_findings("http: open\nmetrics: blocked\n"), [])
