@@ -2,15 +2,19 @@
 
 ## Set up
 
+Review `mise.toml` and `mise.lock` before trusting the checkout. Keep `mise` on PATH for Git. Without shell activation, prefix each task command with `mise exec --`.
+
 ```sh
-mise install
+mise trust
+mise install --locked
+mise exec -- oc-checks --version
 git config core.hooksPath hooks/git
-task install:web
+mise exec -- task install:web
 ```
 
 `task image` builds the base image as `localhost/static-server:dev`. `task image:examples` builds the two example sites on it.
 
-The commit hook needs `python3` on the path. You need a container engine for `check:image` and `check:chart-install`. The default is Podman. Set `ENGINE=docker` to use Docker for the chart install.
+You need a container engine for `check:image` and `check:chart-install`. The default is Podman. Set `ENGINE=docker` to use Docker for the chart install.
 
 The repository holds the server (`cmd`, `internal`), the landing page (`apps/landing`), the documentation app (`apps/docs`) with its pages in `docs/` and `docs/de/`, the images (`build/`), the Helm chart (`charts/static-server`), the agent skill (`skills/static-server`) and the manifests of the Claude Code plugin (`.claude-plugin/`). `task dev:docs` serves the documentation on port 3100 and `task dev:landing` the landing page on port 3200.
 
@@ -42,10 +46,26 @@ A Go test that starts to read a path outside its package needs that path in the 
 - `check:go-mod` fails when `go.mod` is not what `go mod tidy` writes.
 - `check:gitignore` fails when the `.gitignore` differs from the stacks in its managed region. `task gitignore:sync` renders the region again after a tool update. Add own lines below the region, with a comment that says why.
 
+### Shared checks
+
+After setup, the commit hook and the commit, license and spelling checks work offline outside pull requests. The range defaults to `origin/main..HEAD` and both refs must exist. Override it with `task check:commit-subjects BASE=main HEAD=my-branch` or the same arguments to `task check:commit-signoff`. Both skip merges. In pull request CI, `check:commit-signatures` needs network access to the GitHub API and a repository token with read access to contents and pull requests. It checks every commit, including merges.
+
+`checks.toml` lists the license and spelling exclusions and their reasons. Run `task fix:license-headers` to add missing SPDX lines. Review incorrect identifiers separately. The checks themselves never edit files.
+
+For upgrades, follow the [release verification procedure](https://github.com/ostendorf-cloud/scripts/blob/v0.1.0/README.md#-install) for the target version. Refresh the lock for Linux and macOS, then add the two tools the Windows jobs install.
+
+```sh
+mise lock --platform linux-x64,linux-arm64,macos-arm64
+mise lock --platform windows-x64 go task
+mise lock --check --platform windows-x64 go task
+```
+
+Compare every scripts archive checksum in `mise.lock` with the signed sum. Reject pin-only updates and mismatched checksums.
+
 ## Commits and pull requests
 
 - Conventional Commit: `type(scope): subject`, at most 72 characters.
-- Every commit is signed and has a `Signed-off-by` line: `git commit -s`.
+- Every commit is signed and has a `Signed-off-by` line: `git commit -s -S`.
 - One feature per pull request, with its tests and its documentation in `docs/`.
 - A change of a manifest key, a setting, a placeholder rule, a serving rule or `check` that the skill `skills/static-server` names also changes the skill.
 - Pull requests are squash merged.

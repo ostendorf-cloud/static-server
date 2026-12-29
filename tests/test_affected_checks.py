@@ -330,6 +330,7 @@ class Repository(unittest.TestCase):
             "internal/serve/server.go": ["go-test-macos", "smoke-macos"],
             "go.mod": ["go-test-macos", "smoke-macos"],
             "Taskfile.yaml": ["go-test-macos", "smoke-macos"],
+            "mise.lock": ["go-test-macos", "smoke-macos"],
         }
         for path, expected in samples.items():
             with self.subTest(path=path):

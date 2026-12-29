@@ -1,12 +1,3 @@
-#!/usr/bin/env python3
+#!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-"""The commit-msg hook of git. The logic lives in scripts/commit_msg.py."""
-
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts"))
-
-from commit_msg import main  # noqa: E402
-
-sys.exit(main(sys.argv))
+exec mise exec -- oc-checks commit-msg "$1"

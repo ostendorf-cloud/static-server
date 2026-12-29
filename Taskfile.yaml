@@ -62,7 +62,7 @@ tasks:
   check:spelling:
     desc: English text uses American spelling. A line marked spelling-ok with a reason is exempt
     cmds:
-      - python scripts/check_spelling.py
+      - mise exec -- oc-checks spelling
 
   check:chart-docs:
     desc: Fails when the README of the chart is not the one helm-docs writes
@@ -105,7 +105,7 @@ tasks:
   check:commit-signatures:
     desc: GitHub reports every commit of the pull request as verified. Skipped outside a pull request
     cmds:
-      - python scripts/check_commit_signatures.py
+      - mise exec -- oc-checks commit-signatures
 
   check:commit-signoff:
     desc: Every commit of a range has a Signed-off-by line, by default origin/main to HEAD
@@ -113,7 +113,7 @@ tasks:
       BASE: '{{.BASE | default "origin/main"}}'
       HEAD: '{{.HEAD | default "HEAD"}}'
     cmds:
-      - python scripts/check_commits.py signoff "{{.BASE}}" "{{.HEAD}}"
+      - mise exec -- oc-checks commit-signoff --base "{{.BASE}}" --head "{{.HEAD}}"
 
   check:commit-subjects:
     desc: Every commit of a range has a Conventional Commit subject, by default origin/main to HEAD
@@ -121,7 +121,7 @@ tasks:
       BASE: '{{.BASE | default "origin/main"}}'
       HEAD: '{{.HEAD | default "HEAD"}}'
     cmds:
-      - python scripts/check_commits.py subjects "{{.BASE}}" "{{.HEAD}}"
+      - mise exec -- oc-checks commit-subjects --base "{{.BASE}}" --head "{{.HEAD}}"
 
   check:docs-i18n:
     desc: Both languages of the documentation have the same pages, the front matter is complete and a translation keeps the structure
@@ -218,14 +218,14 @@ tasks:
       - gitignore-sync check
 
   check:license-headers:
-    desc: Every source file starts with an SPDX line. The file set is scripts/license_files.py
+    desc: Check for an SPDX line in the first five lines of each covered source file
     cmds:
-      - python scripts/check_license_headers.py
+      - mise exec -- oc-checks license-headers
 
   check:license-spdx:
     desc: The SPDX identifier of every source file is the license in LICENSE
     cmds:
-      - python scripts/check_license_spdx.py
+      - mise exec -- oc-checks license-spdx
 
   check:go-lint:
     desc: Lint and format check of the Go code
@@ -273,7 +273,7 @@ tasks:
   fix:license-headers:
     desc: Add the missing SPDX line to every source file, in the comment style of its type
     cmds:
-      - python scripts/check_license_headers.py --fix
+      - mise exec -- oc-checks license-headers --fix
 
   gitignore:sync:
     desc: Render the managed region of the .gitignore again after a tool update
