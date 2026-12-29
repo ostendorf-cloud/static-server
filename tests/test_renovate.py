@@ -31,7 +31,14 @@ class TestImageIsFound(unittest.TestCase):
     def test_only_the_shared_preset_sets_update_policy(self) -> None:
         config = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
         self.assertEqual(config["extends"], ["github>ostendorf-cloud/skills//renovate/default"])
-        self.assertEqual(set(config), {"$schema", "extends", "customManagers"})
+        for key in ("minimumReleaseAge", "automerge", "packageRules"):
+            self.assertNotIn(key, config)
+
+    def test_the_tag_only_helm_manager_skips_the_digest_pinned_chart(self) -> None:
+        config = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            config.get("helm-values"), {"ignorePaths": ["charts/static-server/values.yaml"]}
+        )
 
     def test_the_manager_reads_the_values_file_of_the_chart_with_the_docker_datasource(
         self,
