@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.5.0](https://github.com/ostendorf-cloud/static-server/compare/v0.4.2...v0.5.0) (2027-01-01)
+
+### Features
+
+- **server:** open a site in the language of the browser ([#75](https://github.com/ostendorf-cloud/static-server/pull/75))
+
+### Bug Fixes
+
+- **landing:** show the consumer dispute note in the imprint ([#87](https://github.com/ostendorf-cloud/static-server/pull/87))
+- **deps:** update minor and patch updates ([#78](https://github.com/ostendorf-cloud/static-server/pull/78))
+- **server:** correct generated URLs and HTTP responses ([#81](https://github.com/ostendorf-cloud/static-server/pull/81))
+- use Static Server in product copy and check landing text ([#73](https://github.com/ostendorf-cloud/static-server/pull/73))
+
 ## [v0.4.2](https://github.com/ostendorf-cloud/static-server/compare/v0.4.1...v0.4.2) (2026-12-27)
 
 ### Performance
