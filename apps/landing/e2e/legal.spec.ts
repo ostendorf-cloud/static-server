@@ -19,6 +19,7 @@ const blocks = {
 }
 /** The address of a page. The server adds a slash to the address of a folder. */
 const address = (locale: string, path: string) => new RegExp(`/${locale}${path}/?$`)
+const disputeResolution = { 'en-US': 'dispute resolution proceedings', 'de-DE': 'Streitbeilegungsverfahren' }
 const mail = { 'en-US': 'mail server that we operate', 'de-DE': 'Mailserver verarbeitet' }
 
 /** The page has hydrated: the menu of the language opens only then. */
@@ -47,6 +48,11 @@ for (const locale of locales) {
       expect(result.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([])
     })
   }
+
+  test(`the imprint has the note on consumer dispute resolution in ${locale}`, async ({ page }) => {
+    await page.goto(`/${locale}/imprint`)
+    await expect(page.getByRole('main')).toContainText(disputeResolution[locale])
+  })
 
   test(`the privacy page has the blocks of the deployment and the storage keys in ${locale}`, async ({ page }) => {
     await page.goto(`/${locale}/privacy`)
