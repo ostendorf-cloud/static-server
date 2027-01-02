@@ -30,10 +30,10 @@ privacyCloudflare: false
 privacyHetznerMail: false
 
 # The operator that the imprint and the privacy page of the landing page name. The pages show their
-# text only when name, street, postalCode, city and email are all set. Each value is plain ASCII text
-# of at most 200 characters: letters, digits, space and `- _ . , : @ / + ( ) ! ? # ~ *`, so write
-# `ae`, `oe`, `ue` and `ss` for umlauts and `und` for `&`. This is a rule of static-server, which
-# writes them into the pages.
+# text only when name, street, postalCode, city and email are all set. Each value has at most 200
+# characters: letters and digits of every language, space and `- _ . , : @ / + ( ) ! ? # ~ *`. Write
+# `und` for `&`, which is not allowed. This is a rule of static-server, which writes the values into
+# the pages.
 operator:
   # -- Name of the operator. Needed for the text of the pages.
   name: ""
