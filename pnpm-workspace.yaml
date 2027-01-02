@@ -18,10 +18,13 @@ minimumReleaseAgeExclude:
 # minimatch comes from archiver through readdir-glob (GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249).
 # zod comes from @nuxt/content 3.17.0, the latest release, which asks for ^3.25.76 (GHSA-mrhx-c7xc-m3w5,
 # fixed in 4.6.6).
+# node-html-parser comes from @ostendorf-cloud/ui 0.21.0, which asks for ^7.1.0. Version 7 brings css-what 6
+# and domutils 3 through css-select (9 advisories, fixed in css-what 8.1.0 and domutils 4.1.0).
 overrides:
   zod@<4: ^4.6.6
   tar@<8: ^8.0.2
   minimatch@>=10 <11: ^11.0.8
+  node-html-parser@<9: ^9.0.0
 allowBuilds:
   esbuild: true
   # The postinstall of vue-demi picks the Vue build. The duxt layer pulls it in through @vueuse/core,
