@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package value checks the values that an operator sets. A value ends up in
-// HTML, JavaScript, JSON and text, so every type allows only the characters
-// that are plain in all of them.
+// HTML, JavaScript, JSON and text, so every type allows only characters that
+// are not code in any of them. The server writes a value without escaping it.
 package value
 
 import (
@@ -13,6 +13,9 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/ostendorf-cloud/static-server/internal/token"
 )
@@ -30,7 +33,7 @@ const (
 	Text Type = "text"
 )
 
-// Limits of the length of a value, in bytes.
+// Limits of the length of a value: bytes for an address and a path, characters for a text.
 const (
 	maxURL  = 2048
 	maxPath = 255
@@ -187,18 +190,29 @@ func ParsePath(s string) (string, error) {
 	return trimmed, nil
 }
 
-// ParseText checks a short plain ASCII text. It allows letters, digits, spaces and
-// the characters - _ . , : @ / + ( ) ! ? # ~ * so that the text is safe in
-// an HTML attribute, in a script string and in JSON without escaping.
+// textPunctuation is every character that a text may hold besides letters, marks and digits.
+const textPunctuation = " -_.,:@/+()!?#~*"
+
+// ParseText checks a short plain text and returns it in the Unicode normal form C, without spaces
+// at its ends. It allows letters, combining marks and digits of every language, the space and the
+// characters - _ . , : @ / + ( ) ! ? # ~ * so that the text is safe in an HTML attribute, in a
+// script string and in JSON without escaping.
 func ParseText(s string) (string, error) {
-	if err := plain(s, maxText); err != nil {
-		return "", err
+	if !utf8.ValidString(s) {
+		return "", fmt.Errorf("%q is not valid UTF-8", s)
+	}
+	// The checks read the normal form, because that is what the server writes.
+	s = norm.NFC.String(s)
+	if utf8.RuneCountInString(s) > maxText {
+		return "", fmt.Errorf("is longer than %d characters", maxText)
 	}
 	for _, c := range s {
-		letter := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
-		if !letter && !strings.ContainsRune(" -_.,:@/+()!?#~*", c) {
-			return "", fmt.Errorf("%q has the character %q: text may hold ASCII letters, digits, spaces and - _ . , : @ / + ( ) ! ? # ~ *", s, c)
+		if !unicode.In(c, unicode.L, unicode.M, unicode.Nd) && !strings.ContainsRune(textPunctuation, c) {
+			return "", fmt.Errorf("%q has the character %q: text may hold letters and digits of every language, spaces and - _ . , : @ / + ( ) ! ? # ~ *", s, c)
 		}
+	}
+	if token.ContainsMarker(s) {
+		return "", fmt.Errorf("%q holds the marker of the placeholders", s)
 	}
 	return strings.TrimSpace(s), nil
 }
