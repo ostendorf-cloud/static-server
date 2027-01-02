@@ -66,6 +66,7 @@ func FuzzSubstitute(f *testing.F) {
 	f.Add("https://example.com", "https://docs.example.com", "https://git.example.com/org", "Example Org", "before ", " after")
 	f.Add("https://example.com/app", "", "", "", "", "")
 	f.Add("http://localhost:3000", "https://example.com/a", "https://x.example/?q=1", "a (b)", "<b>", "</b>")
+	f.Add("https://example.com", "https://docs.example.com", "https://git.example.com/org", "Müller, Musterstraße 1, Łódź", "für ", " in Köln")
 	// A finding of the fuzzer: the text before the placeholder is the byte sequence that the server
 	// keeps for itself.
 	f.Add("http://0", "0", "0", "0", "\x00ss\x00", "0")

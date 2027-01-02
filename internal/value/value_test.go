@@ -34,12 +34,13 @@ func TestParse(t *testing.T) {
 		{"path with hidden segment", value.Path, "/.well-known", "", true},
 		{"path without slash", value.Path, "app", "", true},
 		{"path with query", value.Path, "/a?b", "", true},
+		{"path with non-ASCII letter", value.Path, "/köln", "", true},
 		{"text", value.Text, "Ostendorf Cloud (EU)", "Ostendorf Cloud (EU)", false},
 		{"text with angle bracket", value.Text, "a<b", "", true},
 		{"text with quote", value.Text, "it's", "", true},
 		{"text with backslash", value.Text, `a\b`, "", true},
 		{"text with dollar", value.Text, "$x", "", true},
-		{"text with umlaut", value.Text, "Köln", "", true},
+		{"text with umlaut", value.Text, "Köln", "Köln", false},
 		{"text too long", value.Text, strings.Repeat("a", 201), "", true},
 		{"text with equals sign", value.Text, "a=b", "", true},
 		{"url with a wildcard host", value.URL, "https://*", "", true},
@@ -58,6 +59,75 @@ func TestParse(t *testing.T) {
 			}
 			if got != tt.want {
 				t.Errorf("Parse(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseTextAcceptsEveryLanguage(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, in, want string }{
+		{"name with umlaut", "Müller", "Müller"},
+		{"street with sharp s", "Musterstraße 1", "Musterstraße 1"},
+		{"Polish", "Łódź", "Łódź"},
+		{"Greek", "Γιώργος Παπαδόπουλος", "Γιώργος Παπαδόπουλος"},
+		{"digits of another script", "١٢", "١٢"},
+		{"mark without a composed form", "q\u0308", "q\u0308"},
+		{"decomposed letter", "Ko\u0308ln", "K\u00f6ln"},
+		{"spaces at the ends", " Köln ", "Köln"},
+		{"every punctuation", "a -_.,:@/+()!?#~*", "a -_.,:@/+()!?#~*"},
+		{"as many characters as allowed", strings.Repeat("ü", 200), strings.Repeat("ü", 200)},
+		{"as many characters as allowed once composed", strings.Repeat("u\u0308", 200), strings.Repeat("ü", 200)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got, err := value.ParseText(tt.in); err != nil || got != tt.want {
+				t.Errorf("ParseText(%+q) = %+q, %v; want %+q", tt.in, got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseTextRefusesWhatIsNotPlain(t *testing.T) {
+	t.Parallel()
+	const character, marker = "has the character", "holds the marker"
+	tests := []struct{ name, in, reason string }{
+		{"ampersand", "ü&b", character},
+		{"less than", "ü<b", character},
+		{"greater than", "ü>b", character},
+		{"double quote", `ü"b`, character},
+		{"single quote", "ü'b", character},
+		{"backslash", `ü\b`, character},
+		{"backtick", "ü`b", character},
+		{"equals sign", "ü=b", character},
+		{"dollar", "ü$b", character},
+		{"percent", "ü%b", character},
+		{"semicolon", "ü;b", character},
+		{"opening brace", "ü{b", character},
+		{"closing brace", "ü}b", character},
+		{"newline", "ü\nb", character},
+		{"newline at the end", "ü\n", character},
+		{"NUL", "ü\x00b", character},
+		{"next line U+0085", "ü\u0085b", character},
+		{"zero width space U+200B", "ü\u200bb", character},
+		{"right-to-left override U+202E", "ü\u202eb", character},
+		{"line separator U+2028", "ü\u2028b", character},
+		{"paragraph separator U+2029", "ü\u2029b", character},
+		{"no-break space U+00A0", "ü\u00a0b", character},
+		// Normal form C turns this one into a backtick.
+		{"Greek varia U+1FEF", "ü\u1fefb", character},
+		{"invalid UTF-8", "\xff", "is not valid UTF-8"},
+		{"marker", "__ss_", marker},
+		{"marker in upper case", "__SS_", marker},
+		{"marker next to a letter", "ü__ss_ü", marker},
+		{"too many characters", strings.Repeat("ü", 201), "is longer than 200 characters"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got, err := value.ParseText(tt.in); err == nil || got != "" || !strings.Contains(err.Error(), tt.reason) {
+				t.Errorf("ParseText(%+q) = %+q, %v; want an error with %q", tt.in, got, err, tt.reason)
 			}
 		})
 	}

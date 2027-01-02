@@ -5,12 +5,17 @@ package serve_test
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"golang.org/x/net/html"
 
 	"github.com/ostendorf-cloud/static-server/internal/manifest"
 	"github.com/ostendorf-cloud/static-server/internal/serve"
@@ -270,6 +275,75 @@ runtime_config: {path: /config.json, variables: [api_url, docs_url]}
 			t.Errorf("GET %s = %q, Cache-Control %q", target, r.body, r.Header().Get("Cache-Control"))
 		}
 	}
+}
+
+func TestATextOfEveryLanguageReachesThePageUnchanged(t *testing.T) {
+	t.Parallel()
+	const manifest = `
+variables:
+  city: {type: text}
+runtime_config: {path: /config.json, variables: [city]}
+`
+	placeholder := token.Value("city")
+	files := fstest.MapFS{
+		"index.html": {Data: []byte(`<!doctype html><title>x</title><p title="` + placeholder + `">` + placeholder + `</p><script>var city="` + placeholder + `"</script>`)},
+		"data.json":  {Data: []byte(`{"city":"` + placeholder + `"}`)},
+	}
+	for _, want := range []string{"Müller", "Musterstraße 1", "Köln", "Łódź", "Γιώργος Παπαδόπουλος"} {
+		t.Run(want, func(t *testing.T) {
+			t.Parallel()
+			h := build(t, files, manifest, map[string]string{"VAR_CITY": want})
+			r := get(t, h, "/")
+			if got := r.Header().Get("Content-Type"); r.Code != http.StatusOK || got != "text/html; charset=utf-8" {
+				t.Fatalf("GET / = %d with Content-Type %q", r.Code, got)
+			}
+			title, text, script := paragraphAndScript(t, r.body)
+			if title != want || text != want || script != `var city="`+want+`"` {
+				t.Errorf("attribute %q, text %q, script %q; want %q in each", title, text, script, want)
+			}
+			sum := sha256.Sum256([]byte(script))
+			hash := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+			if policy := r.Header().Get("Content-Security-Policy"); !strings.Contains(policy, hash) {
+				t.Errorf("the policy %q has no hash %s of the script", policy, hash)
+			}
+			for _, target := range []string{"/config.json", "/data.json"} {
+				r := get(t, h, target)
+				var got struct {
+					City string `json:"city"`
+				}
+				if err := json.Unmarshal([]byte(r.body), &got); r.Code != http.StatusOK || err != nil || got.City != want {
+					t.Errorf("GET %s = %d %q, %v; want the city %q", target, r.Code, r.body, err, want)
+				}
+			}
+		})
+	}
+}
+
+// paragraphAndScript returns the title and the text of the one paragraph of a document and the
+// content of its one script, as the HTML parser reads them.
+func paragraphAndScript(t *testing.T, doc string) (title, text, script string) {
+	t.Helper()
+	root, err := html.Parse(strings.NewReader(doc))
+	if err != nil {
+		t.Fatalf("parse the page: %v", err)
+	}
+	for n := range root.Descendants() {
+		if n.Type != html.ElementNode || n.FirstChild == nil {
+			continue
+		}
+		switch n.Data {
+		case "p":
+			text = n.FirstChild.Data
+			for _, a := range n.Attr {
+				if a.Key == "title" {
+					title = a.Val
+				}
+			}
+		case "script":
+			script = n.FirstChild.Data
+		}
+	}
+	return title, text, script
 }
 
 func TestNewAppRefusesWhatIsNotASite(t *testing.T) {
