@@ -7,6 +7,8 @@ import { defineConfig, devices } from '@playwright/test'
 const port = 4273
 // The same build on a server without a single address: every element the server can remove is gone.
 const emptyPort = 4274
+// The same build with an operator, but without a single setting for a provider.
+const operatorPort = 4275
 
 // An invented operator with all twelve values.
 const operator = Object.fromEntries(
@@ -47,11 +49,16 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: `http://127.0.0.1:${port}`, trace: 'off' },
   projects: [
-    { name: 'chromium', testIgnore: '**/empty.spec.ts', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', testIgnore: ['**/empty.spec.ts', '**/operator.spec.ts'], use: { ...devices['Desktop Chrome'] } },
     {
       name: 'empty',
       testMatch: '**/empty.spec.ts',
       use: { ...devices['Desktop Chrome'], baseURL: `http://127.0.0.1:${emptyPort}` },
+    },
+    {
+      name: 'operator',
+      testMatch: '**/operator.spec.ts',
+      use: { ...devices['Desktop Chrome'], baseURL: `http://127.0.0.1:${operatorPort}` },
     },
   ],
   webServer: [
@@ -66,5 +73,6 @@ export default defineConfig({
       STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL: 'on',
     }),
     server(emptyPort, {}),
+    server(operatorPort, operator),
   ],
 })
