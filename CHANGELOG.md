@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.5.1](https://github.com/ostendorf-cloud/static-server/compare/v0.5.0...v0.5.1) (2027-01-02)
+
+### Bug Fixes
+
+- accept letters of every language in text values ([#90](https://github.com/ostendorf-cloud/static-server/pull/90))
+- **deps:** update ostendorf-cloud/ui to 0.21.0 ([#88](https://github.com/ostendorf-cloud/static-server/pull/88))
+
 ## [v0.5.0](https://github.com/ostendorf-cloud/static-server/compare/v0.4.2...v0.5.0) (2027-01-01)
 
 ### Features
